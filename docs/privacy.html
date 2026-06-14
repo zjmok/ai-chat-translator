@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy - AI Chat Translator</title>
+  <style>
+    body {
+      max-width: 720px;
+      margin: 40px auto;
+      padding: 0 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.7;
+      color: #333;
+    }
+    h1 { font-size: 28px; margin-bottom: 8px; }
+    h2 { font-size: 20px; margin-top: 32px; border-bottom: 1px solid #eee; padding-bottom: 6px; }
+    h3 { font-size: 16px; margin-top: 24px; }
+    ul { padding-left: 20px; }
+    .meta { color: #666; font-size: 14px; margin-bottom: 32px; }
+    a { color: #4a9eff; }
+    .lang-switch {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    .lang-switch button {
+      padding: 6px 16px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      background: #f5f5f5;
+      cursor: pointer;
+      font-size: 14px;
+      color: #333;
+      transition: all 0.15s;
+    }
+    .lang-switch button.active {
+      background: #4a9eff;
+      color: #fff;
+      border-color: #4a9eff;
+    }
+    .lang-switch button:hover:not(.active) {
+      background: #e8e8e8;
+    }
+    [data-lang] { display: none; }
+    [data-lang].show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="lang-switch">
+    <button onclick="switchLang('en')" id="btn-en" class="active">English</button>
+    <button onclick="switchLang('zh')" id="btn-zh">中文</button>
+  </div>
+
+  <!-- ==================== English ==================== -->
+  <div data-lang="en" class="show">
+    <h1>Privacy Policy</h1>
+    <div class="meta">AI Chat Translator &mdash; Last updated: June 2026</div>
+
+    <h2>1. Overview</h2>
+    <p>
+      AI Chat Translator ("the Extension") is a browser extension that provides real-time translation
+      for AI chat websites such as ChatGPT, Gemini, and Claude, as well as an optional
+      Translation Playground for use on any website. This Privacy Policy explains what data the
+      Extension handles, how it is used, and what choices you have.
+    </p>
+
+    <h2>2. Features and How They Work</h2>
+
+    <h3>2.1 AI Chat Translation (Core Feature)</h3>
+    <p>
+      When you visit a supported AI chat website (ChatGPT, Gemini, Claude, etc.), the Extension
+      automatically detects AI-generated responses and your input, extracts the text, and sends it
+      to your chosen translation engine. The translated result is displayed as an overlay on the
+      original page. The Extension does not modify or replace the original page content.
+    </p>
+
+    <h3>2.2 Translation Playground (Optional Feature)</h3>
+    <p>
+      The Translation Playground is an optional feature (disabled by default) that provides a
+      floating translation panel on any website you visit. When enabled, it allows you to
+      manually input text and receive translations. This feature requires broad host access to
+      display the floating panel on websites you choose to use it on.
+    </p>
+    <p>
+      The Playground does not automatically extract or process any content from the pages you visit.
+      It only translates text that you manually enter into the panel. You can exclude specific
+      websites from the Playground via the settings.
+    </p>
+
+    <h2>3. Data We Process</h2>
+
+    <h3>3.1 Text for Translation</h3>
+    <p>
+      Depending on the active feature, the Extension may process the following types of text:
+    </p>
+    <ul>
+      <li><strong>AI Chat Translation</strong> &mdash; text extracted from AI chat messages (user input and AI responses) on supported websites</li>
+      <li><strong>Translation Playground</strong> &mdash; text that you manually enter into the Playground panel</li>
+    </ul>
+    <p>
+      All text is used solely to produce a translation. It is not collected, stored remotely, or
+      used for profiling, advertising, or any purpose other than translation.
+    </p>
+
+    <h3>3.2 Translation Engine Requests</h3>
+    <p>
+      Translation requests are sent to one of the following engines, depending on your configuration:
+    </p>
+    <ul>
+      <li><strong>Edge Translator</strong> &mdash; Microsoft Edge translation API</li>
+      <li><strong>Google Translate</strong> &mdash; Google translation API</li>
+      <li><strong>OpenAI-compatible API</strong> &mdash; any API endpoint you configure (e.g. OpenAI, Gemini, Ollama)</li>
+      <li><strong>Custom HTTP API</strong> &mdash; any HTTP endpoint you configure</li>
+    </ul>
+    <p>
+      For the built-in engines (Edge, Google), requests are sent directly from your browser to the
+      engine's servers. The Extension does not proxy, intercept, or log these requests.
+    </p>
+    <p>
+      For OpenAI-compatible and Custom HTTP engines, requests are sent to the URL you provide.
+      You are responsible for the privacy practices of any third-party API you configure.
+    </p>
+
+    <h3>3.3 Data Stored Locally</h3>
+    <p>The Extension stores the following data locally in your browser:</p>
+    <ul>
+      <li><strong>User settings</strong> &mdash; language preferences, theme, translation mode, selected engine, Playground excluded sites</li>
+      <li><strong>Translation cache</strong> &mdash; previously translated text segments (stored in IndexedDB) to avoid redundant API calls</li>
+      <li><strong>Provider settings</strong> &mdash; API keys, endpoints, and configuration for OpenAI-compatible and Custom HTTP engines</li>
+    </ul>
+    <p>
+      All local data stays on your device and is never transmitted to any server controlled by us.
+      API keys and credentials you enter are stored only in your browser's local storage and are
+      used exclusively for making translation requests to the endpoints you configure.
+    </p>
+
+    <h2>4. Data We Do NOT Collect</h2>
+    <ul>
+      <li>Personal information (name, email, address, phone number)</li>
+      <li>Browsing history or activity on any website</li>
+      <li>Page content beyond the text being translated</li>
+      <li>Financial, health, or sensitive personal data</li>
+      <li>Location data</li>
+      <li>Cookies or tracking identifiers</li>
+      <li>Analytics or usage telemetry</li>
+    </ul>
+
+    <h2>5. Permissions</h2>
+    <ul>
+      <li><strong>storage</strong> &mdash; saves your settings, provider configuration, and translation cache locally</li>
+      <li><strong>activeTab</strong> &mdash; accesses the current tab only when you interact with the extension</li>
+      <li><strong>host_permissions (https://*/*)</strong> &mdash; required for two purposes:
+        <ul>
+          <li>Inject translation overlays on supported AI chat websites</li>
+          <li>Display the optional Translation Playground panel on websites you use it on</li>
+        </ul>
+      </li>
+    </ul>
+    <p>
+      The Extension does not read, collect, or transmit any page content beyond the text being
+      translated. Host permissions are used exclusively for the Extension's core functionality
+      and are not used for data collection, tracking, or surveillance.
+    </p>
+
+    <h2>6. Third-Party Services</h2>
+    <p>
+      If you use a third-party translation engine, the text being translated will be transmitted
+      to that service. Please review the privacy policy of the specific engine you choose:
+    </p>
+    <ul>
+      <li><a href="https://privacy.microsoft.com/">Microsoft Privacy Statement</a> (Edge Translator)</li>
+      <li><a href="https://policies.google.com/privacy">Google Privacy Policy</a> (Google Translate)</li>
+      <li>Other APIs &mdash; refer to the respective service provider's privacy policy</li>
+    </ul>
+
+    <h2>7. Your Choices</h2>
+    <ul>
+      <li>Disable all translation at any time (translation mode &rarr; Off)</li>
+      <li>Switch to a different translation engine</li>
+      <li>Disable the Translation Playground feature</li>
+      <li>Exclude specific websites from the Playground</li>
+      <li>Clear the translation cache</li>
+      <li>Uninstall the Extension to remove all local data</li>
+    </ul>
+
+    <h2>8. Children's Privacy</h2>
+    <p>
+      The Extension is not directed at children under 13 and does not knowingly collect any
+      personal information from children.
+    </p>
+
+    <h2>9. Changes to This Policy</h2>
+    <p>
+      We may update this Privacy Policy from time to time. Changes will be posted on this page
+      with an updated "Last updated" date. Continued use of the Extension after changes constitutes
+      acceptance of the revised policy.
+    </p>
+
+    <h2>10. Contact</h2>
+    <p>
+      If you have questions about this Privacy Policy, please open an issue on
+      <a href="https://github.com/zjmok/AIChatTranslator/issues">GitHub</a>
+      or contact the developer at the email listed on the repository page.
+    </p>
+  </div>
+
+  <!-- ==================== 中文 ==================== -->
+  <div data-lang="zh">
+    <h1>隐私政策</h1>
+    <div class="meta">AI Chat Translator（AI 聊天翻译器）&mdash; 最后更新：2026 年 6 月</div>
+
+    <h2>1. 概述</h2>
+    <p>
+      AI Chat Translator（以下简称"扩展"）是一款浏览器扩展，为 ChatGPT、Gemini、Claude 等 AI 对话网站提供实时翻译功能，并提供可选的翻译 Playground 功能，可在任意网站上使用。本隐私政策说明扩展处理哪些数据、如何使用这些数据，以及您的选择权。
+    </p>
+
+    <h2>2. 功能与工作方式</h2>
+
+    <h3>2.1 AI 对话翻译（核心功能）</h3>
+    <p>
+      当您访问受支持的 AI 对话网站（ChatGPT、Gemini、Claude 等）时，扩展会自动检测 AI 回复和您的输入，提取文本并发送到您选择的翻译引擎。翻译结果以覆盖层形式显示在原始页面上，扩展不会修改或替换原始页面内容。
+    </p>
+
+    <h3>2.2 翻译 Playground（可选功能）</h3>
+    <p>
+      翻译 Playground 是一项可选功能（默认关闭），可在您访问的任意网站上提供浮动翻译面板。启用后，您可以手动输入文本并获取翻译。该功能需要广泛的主机访问权限，以便在您选择使用的网站上显示浮动面板。
+    </p>
+    <p>
+      Playground 不会自动提取或处理您所访问页面的任何内容，仅翻译您手动输入到面板中的文本。您可以通过设置排除特定网站的 Playground 功能。
+    </p>
+
+    <h2>3. 我们处理的数据</h2>
+
+    <h3>3.1 翻译文本</h3>
+    <p>根据当前启用的功能，扩展可能处理以下类型的文本：</p>
+    <ul>
+      <li><strong>AI 对话翻译</strong> &mdash; 从受支持网站的 AI 对话消息中提取的文本（包括用户输入和 AI 回复）</li>
+      <li><strong>翻译 Playground</strong> &mdash; 您手动输入到 Playground 面板中的文本</li>
+    </ul>
+    <p>
+      所有文本仅用于生成翻译结果，不会被收集、远程存储或用于用户画像、广告投放或翻译以外的任何目的。
+    </p>
+
+    <h3>3.2 翻译引擎请求</h3>
+    <p>翻译请求会发送到以下引擎之一，具体取决于您的配置：</p>
+    <ul>
+      <li><strong>Edge 翻译</strong> &mdash; 微软 Edge 翻译 API</li>
+      <li><strong>Google 翻译</strong> &mdash; Google 翻译 API</li>
+      <li><strong>OpenAI 兼容 API</strong> &mdash; 您配置的任意 API 端点（如 OpenAI、Gemini、Ollama 等）</li>
+      <li><strong>自定义 HTTP API</strong> &mdash; 您配置的任意 HTTP 端点</li>
+    </ul>
+    <p>
+      对于内置引擎（Edge、Google），请求直接从您的浏览器发送到引擎服务器，扩展不会代理、拦截或记录这些请求。
+    </p>
+    <p>
+      对于 OpenAI 兼容和自定义 HTTP 引擎，请求会发送到您提供的 URL。您需自行对所配置的第三方 API 的隐私实践负责。
+    </p>
+
+    <h3>3.3 本地存储的数据</h3>
+    <p>扩展在您的浏览器中本地存储以下数据：</p>
+    <ul>
+      <li><strong>用户设置</strong> &mdash; 语言偏好、主题、翻译模式、选择的引擎、Playground 排除网站列表</li>
+      <li><strong>翻译缓存</strong> &mdash; 已翻译的文本片段（存储在 IndexedDB 中），用于避免重复 API 调用</li>
+      <li><strong>引擎配置</strong> &mdash; OpenAI 兼容和自定义 HTTP 引擎的 API 密钥、端点地址和相关配置</li>
+    </ul>
+    <p>
+      所有本地数据均保留在您的设备上，不会传输到我们控制的任何服务器。您输入的 API 密钥和凭据仅存储在浏览器的本地存储中，仅用于向您配置的端点发起翻译请求。
+    </p>
+
+    <h2>4. 我们不收集的数据</h2>
+    <ul>
+      <li>个人身份信息（姓名、邮箱、地址、电话号码）</li>
+      <li>任何网站上的浏览历史或活动</li>
+      <li>被翻译文本以外的页面内容</li>
+      <li>财务、健康或敏感个人数据</li>
+      <li>位置数据</li>
+      <li>Cookie 或追踪标识符</li>
+      <li>分析数据或使用遥测</li>
+    </ul>
+
+    <h2>5. 权限说明</h2>
+    <ul>
+      <li><strong>storage</strong> &mdash; 用于在本地保存您的设置、引擎配置和翻译缓存</li>
+      <li><strong>activeTab</strong> &mdash; 仅在您与扩展交互时访问当前标签页</li>
+      <li><strong>host_permissions (https://*/*)</strong> &mdash; 用于以下两个目的：
+        <ul>
+          <li>在受支持的 AI 对话网站上注入翻译覆盖层</li>
+          <li>在您使用时在相应网站上显示可选的翻译 Playground 面板</li>
+        </ul>
+      </li>
+    </ul>
+    <p>
+      扩展不会读取、收集或传输被翻译文本以外的任何页面内容。主机访问权限仅用于扩展的核心功能，不会用于数据收集、追踪或监控。
+    </p>
+
+    <h2>6. 第三方服务</h2>
+    <p>
+      如果您使用第三方翻译引擎，被翻译的文本将传输到该服务。请查看您所选引擎的隐私政策：
+    </p>
+    <ul>
+      <li><a href="https://privacy.microsoft.com/">Microsoft 隐私声明</a>（Edge 翻译）</li>
+      <li><a href="https://policies.google.com/privacy">Google 隐私政策</a>（Google 翻译）</li>
+      <li>其他 API &mdash; 请参阅相应服务提供商的隐私政策</li>
+    </ul>
+
+    <h2>7. 您的选择</h2>
+    <ul>
+      <li>随时关闭全部翻译功能（翻译模式 → 关闭）</li>
+      <li>切换到不同的翻译引擎</li>
+      <li>关闭翻译 Playground 功能</li>
+      <li>排除特定网站的 Playground 功能</li>
+      <li>清除翻译缓存</li>
+      <li>卸载扩展以删除所有本地数据</li>
+    </ul>
+
+    <h2>8. 儿童隐私</h2>
+    <p>
+      本扩展不面向 13 岁以下儿童，且不会故意收集儿童的任何个人信息。
+    </p>
+
+    <h2>9. 政策变更</h2>
+    <p>
+      我们可能会不时更新本隐私政策。变更将发布在本页面，并更新"最后更新"日期。在变更后继续使用扩展即视为接受修订后的政策。
+    </p>
+
+    <h2>10. 联系方式</h2>
+    <p>
+      如对本隐私政策有任何疑问，请在
+      <a href="https://github.com/zjmok/AIChatTranslator/issues">GitHub</a>
+      上提交 Issue，或通过仓库页面上列出的联系方式与开发者联系。
+    </p>
+  </div>
+
+  <script>
+    function switchLang(lang) {
+      document.querySelectorAll('[data-lang]').forEach(el => {
+        el.classList.toggle('show', el.dataset.lang === lang)
+      })
+      document.querySelectorAll('.lang-switch button').forEach(btn => {
+        btn.classList.toggle('active', btn.id === 'btn-' + lang)
+      })
+      document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
+    }
+    // Auto-detect language
+    if (navigator.language.startsWith('zh')) switchLang('zh')
+  </script>
+</body>
+</html>
