@@ -1,4 +1,5 @@
 import type { Translator, TranslateRequest, TranslateResult, Language } from "./types"
+import { toProviderLanguage } from "./types"
 
 const GOOGLE_TRANSLATE_URL = "https://translate.googleapis.com/translate_a/single"
 
@@ -13,8 +14,8 @@ export class GoogleFreeTranslator implements Translator {
 
   async translate(req: TranslateRequest): Promise<TranslateResult> {
     const { text, sourceLanguage, targetLanguage } = req
-    const sl = sourceLanguage === "auto" ? "auto" : sourceLanguage
-    const tl = targetLanguage === "auto" ? "en" : targetLanguage
+    const sl = sourceLanguage === "auto" ? "auto" : toProviderLanguage(sourceLanguage, this.name)
+    const tl = targetLanguage === "auto" ? "en" : toProviderLanguage(targetLanguage, this.name)
 
     const params = new URLSearchParams({
       client: "gtx",

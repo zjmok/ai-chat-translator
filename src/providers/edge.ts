@@ -1,4 +1,5 @@
 import type { Translator, TranslateRequest, TranslateResult, Language } from "./types"
+import { toProviderLanguage } from "./types"
 
 const AUTH_URL = "https://edge.microsoft.com/translate/auth"
 const TRANSLATE_URL = "https://api-edge.cognitive.microsofttranslator.com/translate"
@@ -32,8 +33,8 @@ export class EdgeTranslator implements Translator {
 
   async translate(req: TranslateRequest): Promise<TranslateResult> {
     const { text, sourceLanguage, targetLanguage } = req
-    const sl = sourceLanguage === "auto" ? "" : sourceLanguage
-    const tl = targetLanguage === "auto" ? "en" : targetLanguage
+    const sl = sourceLanguage === "auto" ? "" : toProviderLanguage(sourceLanguage, this.name)
+    const tl = targetLanguage === "auto" ? "en" : toProviderLanguage(targetLanguage, this.name)
 
     const token = await getToken()
 

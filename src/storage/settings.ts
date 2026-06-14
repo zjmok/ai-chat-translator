@@ -17,6 +17,7 @@ export interface AppSettings {
   siteLanguage: Language      // 网站语言（输入时翻译到此语言，输出时从此语言翻译）
   provider: string
   fallbackEnabled: boolean
+  translateVariants: boolean  // 是否翻译同一语言变体（简体/繁体/粤语）
 }
 
 const SETTINGS_KEY = "app-settings"
@@ -28,6 +29,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   siteLanguage: "en",
   provider: "edge",
   fallbackEnabled: true,
+  translateVariants: false,
 }
 
 const DEFAULT_AI_SETTINGS: AIProviderSettings = {

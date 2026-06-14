@@ -70,9 +70,11 @@ export class DebounceDetector implements CompletionDetector {
    * More reliable than synchronous check for streaming content.
    */
   waitForCompletion(element: Element, getContent: () => string): Promise<void> {
+    console.log("[AI Chat Translator] waitForCompletion: start polling")
     return new Promise((resolve) => {
       this.reset()
       this.resolveComplete = resolve
+      let initialPoll = true
 
       const poll = () => {
         const content = getContent()
@@ -82,17 +84,27 @@ export class DebounceDetector implements CompletionDetector {
 
         // Timeout
         if (now - this.startTime > this.timeoutMs) {
+          console.log("[AI Chat Translator] waitForCompletion: timeout")
           resolve()
           return
         }
 
         if (content !== this.lastContent) {
+          initialPoll = false
           this.lastContent = content
           if (this.timer) clearTimeout(this.timer)
-          this.timer = setTimeout(resolve, this.debounceMs)
+          this.timer = setTimeout(() => {
+            console.log("[AI Chat Translator] waitForCompletion: debounce fired")
+            resolve()
+          }, this.debounceMs)
+        } else if (initialPoll && !content) {
+          initialPoll = false
+          console.log("[AI Chat Translator] waitForCompletion: empty content, resolving immediately")
+          resolve()
+          return
         }
 
-        // Continue polling
+        initialPoll = false
         requestAnimationFrame(poll)
       }
 

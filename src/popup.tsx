@@ -7,6 +7,8 @@ import { fetchAIModels, testAIConnection } from "./providers/ai"
 const LANGUAGES: { value: Language; label: string }[] = [
   { value: "auto", label: "自动检测" },
   { value: "zh", label: "中文" },
+  { value: "zh-hant", label: "繁體中文" },
+  { value: "yue", label: "粤语" },
   { value: "en", label: "English" },
   { value: "ja", label: "日本語" },
   { value: "ko", label: "한국어" },
@@ -284,6 +286,17 @@ function IndexPopup() {
             onChange={(e) => update({ fallbackEnabled: e.target.checked })}
           />
           自动降级到备用引擎
+        </label>
+      </div>
+
+      <div style={{ marginBottom: 12 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+          <input
+            type="checkbox"
+            checked={settings.translateVariants}
+            onChange={(e) => update({ translateVariants: e.target.checked })}
+          />
+          翻译语言变体（简体/繁体/粤语之间互相翻译）
         </label>
       </div>
 

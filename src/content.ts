@@ -7,7 +7,7 @@ import { getCachedTranslation, setCachedTranslation } from "./storage/cache"
 import { getSettings } from "./storage/settings"
 import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown, getLangLabel } from "./utils/overlay"
 import type { Language } from "./providers/types"
-import { normalizeLanguage } from "./providers/types"
+import { normalizeLanguage, getLanguageGroup } from "./providers/types"
 import type { CompletionDetector } from "./utils/completion"
 import "./utils/overlay.css"
 
@@ -286,6 +286,7 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
     const normalizedMarkdown = normalizeMarkdown(markdownForTranslation)
     const { protectedText, segments } = protectText(normalizedMarkdown)
 
+    console.log("[AI Chat Translator] Output translation: starting", { targetLang: settings.nativeLanguage, textLen: protectedText.length })
     const result = await translator.translate({
       text: protectedText,
       sourceLanguage: "auto",
@@ -296,10 +297,17 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
 
     const detectedLang = normalizeLanguage(result.sourceLanguage)
     if (detectedLang === settings.nativeLanguage) {
+      console.log("[AI Chat Translator] Skip: detected language matches native language", { detected: detectedLang, native: settings.nativeLanguage })
+      adapter.markTranslated(element, messageId)
+      return
+    }
+    if (!settings.translateVariants && getLanguageGroup(detectedLang) === getLanguageGroup(settings.nativeLanguage)) {
+      console.log("[AI Chat Translator] Skip: language variant group matches", { detected: detectedLang, native: settings.nativeLanguage, group: getLanguageGroup(detectedLang) })
       adapter.markTranslated(element, messageId)
       return
     }
 
+    console.log("[AI Chat Translator] Show translation UI", { detected: detectedLang, native: settings.nativeLanguage })
     const restoredText = restoreText(result.translatedText, segments)
     const translated = denormalizeMarkdown(restoredText)
 

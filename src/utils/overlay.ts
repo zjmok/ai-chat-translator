@@ -5,6 +5,8 @@ import { marked } from "marked"
 
 const LANGUAGE_LABELS: Record<string, string> = {
   zh: "中文",
+  "zh-hant": "繁體",
+  yue: "粵語",
   en: "EN",
   ja: "日本語",
   ko: "한국어",

@@ -2,7 +2,9 @@ import type { Translator, TranslateRequest, TranslateResult, Language } from "./
 import { getAIProviderSettings, type AIProviderSettings } from "../storage/settings"
 
 const LANGUAGE_NAMES: Record<string, string> = {
-  zh: "Chinese",
+  zh: "Simplified Chinese",
+  "zh-hant": "Traditional Chinese",
+  yue: "Cantonese",
   en: "English",
   ja: "Japanese",
   ko: "Korean",
