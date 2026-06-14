@@ -223,15 +223,11 @@ async function handleInputTranslation(inputText: string): Promise<void> {
   }
 }
 
-async function handleOutputTranslation(element: Element): Promise<void> {
+async function handleOutputTranslation(element: Element, retry = false): Promise<void> {
   if (!adapter) return
 
   const settings = await getSettings()
   if (settings.translationMode === "off") return
-  if (adapter.isTranslated(element)) {
-    console.log("[AI Chat Translator] Output already translated, skipping")
-    return
-  }
 
   const messageId = adapter.getMessageId(element)
 
@@ -256,6 +252,11 @@ async function handleOutputTranslation(element: Element): Promise<void> {
 
   console.log("[AI Chat Translator] handleOutputTranslation:", { messageId, textLen: responseText.length, text: responseText.substring(0, 50) })
   if (!responseText.trim()) return
+
+  if (!retry && adapter.isTranslated(element)) {
+    console.log("[AI Chat Translator] Output already translated, skipping")
+    return
+  }
 
   console.log("[AI Chat Translator] Waiting for completion...")
   if (completionDetector) {
@@ -296,7 +297,12 @@ async function handleOutputTranslation(element: Element): Promise<void> {
       sourceLanguage: result.sourceLanguage,
       targetLanguage: settings.nativeLanguage,
       translatedText: translated,
+      originalText: markdownForTranslation,
       originalHTML,
+    })
+
+    overlay.addEventListener("lf-retry", () => {
+      handleOutputTranslation(element, true)
     })
 
     insertTranslationOverlay(element, overlay)

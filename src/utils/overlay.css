@@ -113,10 +113,15 @@
 }
 
 /* Copy Button */
-.lf-copy-btn {
+.lf-btn-group {
   position: absolute;
   bottom: 6px;
   left: 8px;
+  display: flex;
+  gap: 4px;
+}
+
+.lf-copy-btn, .lf-retry-btn {
   padding: 4px 6px;
   background: transparent;
   border: 1px solid #ddd;
@@ -129,7 +134,7 @@
   transition: all 0.15s;
 }
 
-.lf-copy-btn:hover {
+.lf-copy-btn:hover, .lf-retry-btn:hover {
   background: rgba(0, 0, 0, 0.05);
   color: #333;
   border-color: #bbb;
@@ -314,12 +319,12 @@
     color: #aaa;
   }
 
-  .lf-copy-btn {
+  .lf-copy-btn, .lf-retry-btn {
     border-color: #444;
     color: #888;
   }
 
-  .lf-copy-btn:hover {
+  .lf-copy-btn:hover, .lf-retry-btn:hover {
     background: rgba(255, 255, 255, 0.1);
     color: #ccc;
     border-color: #666;

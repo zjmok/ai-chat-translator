@@ -48,6 +48,7 @@ export interface TranslationOverlayOptions {
   sourceLanguage: Language
   targetLanguage: Language
   translatedText: string
+  originalText?: string
   originalHTML?: string
   failed?: boolean
   align?: "left" | "right"
@@ -62,10 +63,14 @@ export interface TranslationOverlayOptions {
  * - Marked renders translated Markdown back to HTML for display
  */
 export function createTranslationOverlay(options: TranslationOverlayOptions): HTMLElement {
-  const { sourceLanguage, targetLanguage, translatedText, failed, align = "left" } = options
+  const { sourceLanguage, targetLanguage, translatedText, originalText, originalHTML, failed, align = "left" } = options
 
   const container = document.createElement("div")
   container.className = `lf-translation-overlay ${align === "right" ? "lf-align-right" : ""}`
+
+  if (originalText) {
+    container.dataset.lfOriginalText = originalText
+  }
 
   if (failed) {
     const failNotice = document.createElement("div")
@@ -92,8 +97,11 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   translatedDiv.innerHTML = translatedHTML
   container.appendChild(translatedDiv)
 
-  // Copy button (only for left-aligned / assistant messages)
+  // Copy and retry buttons (only for left-aligned / assistant messages)
   if (align === "left") {
+    const btnGroup = document.createElement("div")
+    btnGroup.className = "lf-btn-group"
+
     const copyBtn = document.createElement("button")
     copyBtn.className = "lf-copy-btn"
     copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
@@ -113,7 +121,18 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
       }
     })
 
-    container.appendChild(copyBtn)
+    const retryBtn = document.createElement("button")
+    retryBtn.className = "lf-retry-btn"
+    retryBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>`
+    retryBtn.title = "重新翻译"
+
+    retryBtn.addEventListener("click", () => {
+      container.dispatchEvent(new CustomEvent("lf-retry", { bubbles: true }))
+    })
+
+    btnGroup.appendChild(copyBtn)
+    btnGroup.appendChild(retryBtn)
+    container.appendChild(btnGroup)
   }
 
   return container

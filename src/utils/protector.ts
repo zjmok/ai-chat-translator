@@ -1,10 +1,10 @@
 export interface ProtectedSegment {
-  type: "code" | "inline-code" | "math" | "math-block"
+  type: "code" | "inline-code" | "math" | "math-block" | "link"
   placeholder: string
   content: string
 }
 
-const PLACEHOLDER_PREFIX = "\x00PROT"
+const PLACEHOLDER_PREFIX = "XZP"
 
 /**
  * Normalize Markdown list items and headings to prevent translation APIs
@@ -15,27 +15,28 @@ const PLACEHOLDER_PREFIX = "\x00PROT"
  */
 export function normalizeMarkdown(text: string): string {
   return text
-    // Preserve heading symbols: "### xxx" → "HEADING3_xxx"
-    .replace(/^(#{1,6})\s*/gm, (_, hashes) => `HEADING${hashes.length}_`)
-    // Preserve numbered list markers first: "1. xxx" → "OL1_xxx"
-    .replace(/^(\s*)(\d+)\.\s*/gm, "$1OL$2_")
-    // Preserve unordered list markers: "- xxx" or "* xxx" → "UL_xxx"
-    .replace(/^(\s*)([-*+])\s*/gm, "$1UL_")
-    // Preserve blockquote markers: "> xxx" → "QUOTE_xxx"
-    .replace(/^(\s*)>\s*/gm, "$1QUOTE_")
+    // Preserve heading symbols: "### xxx" → "XH3xxx"
+    .replace(/^(#{1,6})\s*/gm, (_, hashes) => `XH${hashes.length}X`)
+    // Preserve numbered list markers first: "1. xxx" → "XO1xxx"
+    .replace(/^(\s*)(\d+)\.\s*/gm, "$1XO$2X")
+    // Preserve unordered list markers: "- xxx" or "* xxx" → "XUX"
+    .replace(/^(\s*)([-*+])\s*/gm, "$1XUX")
+    // Preserve blockquote markers: "> xxx" → "XQX"
+    .replace(/^(\s*)>\s*/gm, "$1XQX")
     // Preserve horizontal rules: "---" / "***" etc.
-    .replace(/^(\s*)([-*_]{3,})\s*$/gm, "$1RULE_")
+    .replace(/^(\s*)([-*_]{3,})\s*$/gm, "$1XRX")
 }
 
 export function denormalizeMarkdown(text: string): string {
   return text
-    .replace(/HEADING(\d)_/g, (_, n) => `${"#".repeat(Number(n))} `)
-    // Restore ordered lists: "OL1_内容" → "1. 内容"
-    .replace(/OL(\d+)_/g, "$1. ")
+    // Restore headings: "XH3X" → "### "
+    .replace(/XH(\d)X/g, (_, n) => `${"#".repeat(Number(n))} `)
+    // Restore ordered lists: "XO1X" → "1. "
+    .replace(/XO(\d+)X/g, "$1. ")
     // Restore unordered lists
-    .replace(/UL_/g, "- ")
-    .replace(/QUOTE_/g, "> ")
-    .replace(/RULE_/g, "---")
+    .replace(/XUX/g, "- ")
+    .replace(/XQX/g, "> ")
+    .replace(/XRX/g, "---")
 }
 
 /**
@@ -48,7 +49,7 @@ export function protectText(text: string): { protectedText: string; segments: Pr
   let result = text
 
   const makePlaceholder = (type: ProtectedSegment["type"]) => {
-    const placeholder = `${PLACEHOLDER_PREFIX}${counter++}${type}\x00`
+    const placeholder = `${PLACEHOLDER_PREFIX}${counter++}${type.toUpperCase()}Z`
     return placeholder
   }
 
@@ -77,6 +78,13 @@ export function protectText(text: string): { protectedText: string; segments: Pr
   result = result.replace(/`[^`\n]+?`/g, (match) => {
     const placeholder = makePlaceholder("inline-code")
     segments.push({ type: "inline-code", placeholder, content: match })
+    return placeholder
+  })
+
+  // 5. Markdown links [text](url) - protect from translation
+  result = result.replace(/\[([^\[\]]*?)\]\(([^)]+?)\)/g, (match) => {
+    const placeholder = makePlaceholder("link")
+    segments.push({ type: "link", placeholder, content: match })
     return placeholder
   })
 
