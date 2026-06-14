@@ -2,7 +2,7 @@ export type Language = "auto" | "zh" | "zh-hant" | "yue" | "en" | "ja" | "ko" | 
 
 /**
  * Normalize language code for comparison.
- * e.g. "zh-CN" â†?"zh", "zh-TW" â†?"zh", "en-US" â†?"en"
+ * e.g. "zh-CN" ï¿½?"zh", "zh-TW" ï¿½?"zh", "en-US" ï¿½?"en"
  * "zh-hant" and "yue" are preserved as-is (case-insensitive).
  */
 export function normalizeLanguage(lang: string): Language {
@@ -38,7 +38,7 @@ export interface TranslatorConfig {
 }
 
 const PROVIDER_LANGUAGE_MAP: Record<string, Record<string, string>> = {
-  "google-free": {
+  "google": {
     "zh-hant": "zh-TW",
   },
   edge: {
@@ -53,7 +53,7 @@ export function toProviderLanguage(lang: Language, provider: string): string {
 
 /**
  * Get the language group for variant-aware comparison.
- * Variants share the same group (e.g. zh/zh-hant/yue â†?"zh").
+ * Variants share the same group (e.g. zh/zh-hant/yue ï¿½?"zh").
  */
 export function getLanguageGroup(lang: Language): string {
   const normalized = normalizeLanguage(lang)

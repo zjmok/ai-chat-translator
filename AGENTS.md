@@ -20,10 +20,10 @@ src/
 ├── popup.tsx               # Popup 设置页
 ├── providers/              # 翻译引擎层
 │   ├── types.ts            # Translator 接口 + Language 类型 + 语言工具函数
-│   ├── google-free.ts      # Google Free Provider
-│   ├── edge.ts             # Edge Translator Provider
-│   ├── ai.ts               # AI Provider (OpenAI 兼容 API)
-│   ├── universal-http.ts   # Universal HTTP Provider (自定义 HTTP 翻译 API)
+│   ├── google.ts           # Google 翻译 Provider
+│   ├── edge.ts             # Edge 翻译 Provider
+│   ├── openai-api.ts       # OpenAI API Provider
+│   ├── universal-http.ts   # 自定义 HTTP Provider
 │   ├── manager.ts          # 多 Provider 容错管理
 │   └── index.ts
 ├── adapters/               # 网站适配器层
@@ -164,9 +164,9 @@ interface AppSettings {
 | 引擎 | name | 说明 |
 |------|------|------|
 | Edge Translator | `edge` | 微软 Edge 翻译 API，自动获取 auth token，支持语言检测 |
-| Google Free | `google-free` | Google 翻译非官方 API，无需认证 |
-| AI 自定义 | `ai` | OpenAI 兼容 API (OpenAI/Gemini/Ollama 等)，支持自定义 prompt |
-| 高级自定义 | `universal-http` | 通用 HTTP 翻译 API，可配置 URL/Method/Headers/Body/ResponsePath |
+| Google 翻译 | `google` | Google 翻译非官方 API，无需认证 |
+| OpenAI API | `openai-api` | OpenAI 兼容 API (OpenAI/Gemini/Ollama 等)，支持自定义 prompt |
+| 自定义 HTTP | `universal-http` | 通用 HTTP 翻译 API，可配置 URL/Method/Headers/Body/ResponsePath |
 
 容错降级顺序：首选引擎 → 其余引擎按注册顺序尝试。
 
@@ -191,10 +191,10 @@ npm run package  # 打包 zip
 | 模块 | 状态 | 说明 |
 |------|------|------|
 | 项目骨架 (Plasmo + TS + React + MV3) | ✅ 完成 | |
-| Translator 接口 + Google Free Provider | ✅ 完成 | |
-| Edge Translator Provider | ✅ 完成 | 自动 auth token 缓存 |
-| AI Provider (OpenAI 兼容 API) | ✅ 完成 | 自定义 prompt + 模型拉取 + 连接测试 |
-| Universal HTTP Provider | ✅ 完成 | 通用 HTTP API 适配，可配置任意翻译服务 |
+| Translator 接口 + Google 翻译 Provider | ✅ 完成 | |
+| Edge 翻译 Provider | ✅ 完成 | 自动 auth token 缓存 |
+| OpenAI API Provider | ✅ 完成 | 自定义 prompt + 模型拉取 + 连接测试 |
+| 自定义 HTTP Provider | ✅ 完成 | 通用 HTTP API 适配，可配置任意翻译服务 |
 | 多 Provider 容错 (Manager) | ✅ 完成 | 自动降级 |
 | ChatGPT 适配器 | ✅ 完成 | CompletionDetector 下沉 + CodeMirror 代码块预处理 |
 | Gemini 适配器 | ✅ 完成 | 延迟插入 + Angular 重渲染规避 + 分页器重翻译 |
@@ -236,13 +236,13 @@ npm run package  # 打包 zip
 
 ## 已知问题
 
-- Google Free Provider 依赖非官方 API，可能不稳定
+- Google 翻译 Provider 依赖非官方 API，可能不稳定
 - Edge Translator API 可能需要认证头
 - ChatGPT DOM 结构可能随版本变化，选择器需持续维护
 - Gemini 使用 Angular，DOM 会被重渲染，overlay 不能插入动态内容区（详见 docs/gemini/）
 - Gemini 不能使用复制按钮获取 Markdown，会触发 toast 通知
 - 虚拟滚动场景下 `data-lf-translated` 标记可能丢失，需结合 contentHash + 缓存判断
-- Universal HTTP Provider 的 responsePath 配置对用户有一定理解门槛
+- 自定义 HTTP Provider 的 responsePath 配置对用户有一定理解门槛
 
 ## 翻译架构
 

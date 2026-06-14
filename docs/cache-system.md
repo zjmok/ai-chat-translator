@@ -18,7 +18,7 @@
 | `originalText` | string | 原文 |
 | `translatedText` | string | 译文 |
 | `targetLanguage` | string | 目标语言 |
-| `provider` | string | 翻译引擎（`"edge"` / `"google-free"` / `"ai"` / `"universal-http"`） |
+| `provider` | string | 翻译引擎（`"edge"` / `"google"` / `"openai-api"` / `"universal-http"`） |
 | `timestamp` | number | 写入时间戳 |
 
 > **v2 变更**：`sourceLanguage` 字段已从 CacheEntry 和 key 生成中移除。源语言由翻译引擎自动检测，不再参与缓存匹配。

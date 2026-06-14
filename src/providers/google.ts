@@ -3,8 +3,8 @@ import { toProviderLanguage } from "./types"
 
 const GOOGLE_TRANSLATE_URL = "https://translate.googleapis.com/translate_a/single"
 
-export class GoogleFreeTranslator implements Translator {
-  readonly name = "google-free"
+export class GoogleTranslator implements Translator {
+  readonly name = "google"
 
   isSupported(target: Language): boolean {
     return target !== "auto"

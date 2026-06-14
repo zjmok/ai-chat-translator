@@ -1,18 +1,18 @@
 import type { Language } from "../providers/types"
 
 const LANGUAGE_LABELS: Record<string, string> = {
-  zh: "中文",
-  "zh-hant": "繁體",
-  yue: "粵語",
-  en: "EN",
+  zh: "简体中文",
+  "zh-hant": "繁體中文",
+  yue: "粵語 (HK)",
+  en: "English",
   ja: "日本語",
   ko: "한국어",
-  de: "DE",
-  fr: "FR",
-  es: "ES",
-  ru: "RU",
-  pt: "PT",
-  auto: "Auto",
+  de: "Deutsch",
+  fr: "Français",
+  es: "Español",
+  ru: "Русский",
+  pt: "Português",
+  auto: "自动检测",
 }
 
 export function getLangLabel(lang: Language): string {

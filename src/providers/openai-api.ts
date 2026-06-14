@@ -33,8 +33,8 @@ function buildPrompt(template: string, text: string, targetLanguage: Language): 
     .replace(/\{\{sourceHint\}\}/g, "")
 }
 
-export class AITranslator implements Translator {
-  readonly name = "ai"
+export class OpenAIApiTranslator implements Translator {
+  readonly name = "openai-api"
 
   isSupported(target: Language): boolean {
     return true
@@ -90,7 +90,7 @@ export class AITranslator implements Translator {
   }
 }
 
-export async function fetchAIModels(): Promise<string[]> {
+export async function fetchOpenAIApiModels(): Promise<string[]> {
   const settings = await getAIProviderSettings()
   if (!settings.baseUrl || !settings.apiKey) {
     throw new Error("Please set Base URL and API Key first")
@@ -111,7 +111,7 @@ export async function fetchAIModels(): Promise<string[]> {
   return (data.data || []).map((m: { id: string }) => m.id).sort()
 }
 
-export async function testAIConnection(): Promise<string> {
+export async function testOpenAIApiConnection(): Promise<string> {
   const settings = await getAIProviderSettings()
   if (!settings.baseUrl || !settings.apiKey || !settings.model) {
     throw new Error("Please configure AI provider first")

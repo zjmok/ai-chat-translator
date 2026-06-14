@@ -2,13 +2,13 @@ import { useEffect, useState, useCallback, useRef } from "react"
 import type { AppSettings, TranslationMode, ThemeMode, AIProviderSettings, UniversalHTTPSettings } from "./storage/settings"
 import { getSettings, saveSettings, getAIProviderSettings, saveAIProviderSettings, getUniversalHTTPSettings, saveUniversalHTTPSettings, DEFAULT_AI_PROMPT_TEMPLATE, DEFAULT_UNIVERSAL_HTTP_SETTINGS } from "./storage/settings"
 import type { Language } from "./providers/types"
-import { fetchAIModels, testAIConnection } from "./providers/ai"
+import { fetchOpenAIApiModels, testOpenAIApiConnection } from "./providers/openai-api"
 
 const LANGUAGES: { value: Language; label: string }[] = [
   { value: "auto", label: "自动检测" },
-  { value: "zh", label: "中文" },
+  { value: "zh", label: "简体中文" },
   { value: "zh-hant", label: "繁體中文" },
-  { value: "yue", label: "粤语" },
+  { value: "yue", label: "粤语 (HK)" },
   { value: "en", label: "English" },
   { value: "ja", label: "日本語" },
   { value: "ko", label: "한국어" },
@@ -26,10 +26,10 @@ const TRANSLATION_MODES: { value: TranslationMode; label: string }[] = [
 ]
 
 const PROVIDERS = [
-  { value: "edge", label: "Edge" },
-  { value: "google-free", label: "Google" },
-  { value: "ai", label: "AI 自定义" },
-  { value: "universal-http", label: "高级自定义" },
+  { value: "edge", label: "Edge 翻译" },
+  { value: "google", label: "Google 翻译" },
+  { value: "openai-api", label: "OpenAI API" },
+  { value: "universal-http", label: "自定义 HTTP" },
 ]
 
 const THEMES = [
@@ -62,7 +62,7 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
     setLoading(true)
     setTestResult(null)
     try {
-      const list = await fetchAIModels()
+      const list = await fetchOpenAIApiModels()
       setModels(list)
       setShowDropdown(true)
     } catch (e: any) {
@@ -76,7 +76,7 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
     setTesting(true)
     setTestResult(null)
     try {
-      const result = await testAIConnection()
+      const result = await testOpenAIApiConnection()
       setTestResult({ ok: true, msg: `连接成功: ${result}` })
     } catch (e: any) {
       setTestResult({ ok: false, msg: e.message })
@@ -128,7 +128,7 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
         display: "flex", flexDirection: "column",
       }}>
         <div style={{ padding: "12px 16px", borderBottom: `1px solid ${borderColor}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
-          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>AI 自定义设置</span>
+          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>OpenAI API 设置</span>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
         </div>
 
@@ -305,7 +305,7 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
         display: "flex", flexDirection: "column",
       }}>
         <div style={{ padding: "12px 16px", borderBottom: `1px solid ${borderColor}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
-          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>高级自定义设置</span>
+          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>自定义 HTTP 设置</span>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
         </div>
 
@@ -828,7 +828,7 @@ function IndexPopup() {
       <div style={{ marginBottom: 12 }}>
         <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
           翻译引擎
-          {settings.provider === "ai" && !aiConfigured && (
+          {settings.provider === "openai-api" && !aiConfigured && (
             <span style={{ color: "#ef4444", marginLeft: 6, fontSize: 11 }}>未配置</span>
           )}
           {settings.provider === "universal-http" && !universalHttpConfigured && (
@@ -844,7 +844,7 @@ function IndexPopup() {
               <option key={p.value} value={p.value}>{p.label}</option>
             ))}
           </select>
-          {settings.provider === "ai" && (
+          {settings.provider === "openai-api" && (
             <button
               onClick={() => setShowAISettings(true)}
               style={{

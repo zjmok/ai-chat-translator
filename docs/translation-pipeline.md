@@ -404,12 +404,12 @@ src/utils/markdown.ts
 ```
 src/providers/types.ts   — Translator 接口
 src/providers/manager.ts — 多 Provider 容错管理
-src/providers/google-free.ts — Google Free 翻译
-src/providers/edge.ts        — Edge Translator
-src/providers/ai.ts          — AI Provider (OpenAI/Gemini/Ollama)
+src/providers/google.ts      — Google 翻译
+src/providers/edge.ts        — Edge 翻译
+src/providers/openai-api.ts  — OpenAI API
 ```
 
-Manager 自动降级：Google Free → Edge → AI → ...
+Manager 自动降级：Google 翻译 → Edge 翻译 → OpenAI API → ...
 
 ### 3.7 缓存（storage/cache.ts）
 

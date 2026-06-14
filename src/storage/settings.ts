@@ -41,7 +41,7 @@ export interface AppSettings {
 }
 
 const SETTINGS_KEY = "app-settings"
-const AI_SETTINGS_KEY = "ai-provider-settings"
+const AI_SETTINGS_KEY = "openai-api-settings"
 const UNIVERSAL_HTTP_SETTINGS_KEY = "universal-http-settings"
 
 export const DEFAULT_AI_PROMPT_TEMPLATE = `Translate the following text to {{targetLang}}. Only output the translation, no explanation.

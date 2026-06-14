@@ -37,9 +37,9 @@ AI 返回英文 → 自动翻译中文 → 用户阅读中文
 | 引擎 | 状态 | 说明 |
 |------|------|------|
 | Edge Translator | ✅ 已支持 | 微软 Edge 翻译 API |
-| Google Free | ✅ 已支持 | Google 翻译非官方 API |
-| AI 自定义 | ✅ 已支持 | OpenAI 兼容 API (OpenAI/Gemini/Ollama 等) |
-| 高级自定义 | ✅ 已支持 | 通用 HTTP 翻译 API，可配置任意翻译服务 |
+| Google 翻译 | ✅ 已支持 | Google 翻译非官方 API |
+| OpenAI API | ✅ 已支持 | OpenAI 兼容 API (OpenAI/Gemini/Ollama 等) |
+| 自定义 HTTP | ✅ 已支持 | 通用 HTTP 翻译 API，可配置任意翻译服务 |
 | Native Translator API | 🔜 Phase 3 | 浏览器本地翻译 |
 
 ## 支持语言
@@ -65,10 +65,10 @@ src/
 ├── popup.tsx           # 设置页
 ├── providers/          # 翻译引擎（插件化）
 │   ├── types.ts        # Translator 接口 + Language 类型
-│   ├── google-free.ts  # Google Free Provider
-│   ├── edge.ts         # Edge Translator Provider
-│   ├── ai.ts           # AI Provider (OpenAI 兼容 API)
-│   ├── universal-http.ts # Universal HTTP Provider
+│   ├── google.ts       # Google 翻译 Provider
+│   ├── edge.ts         # Edge 翻译 Provider
+│   ├── openai-api.ts   # OpenAI API Provider
+│   ├── universal-http.ts # 自定义 HTTP Provider
 │   └── manager.ts      # 多 Provider 容错管理
 ├── adapters/           # 网站适配器
 │   ├── types.ts        # SiteAdapter 接口

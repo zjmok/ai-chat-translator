@@ -52,7 +52,7 @@
                     │     providers: [primary,  │
                     │       ...fallbacks]       │
                     │     4 个引擎: edge /      │
-                    │     google-free / ai /    │
+                    │     google / openai-api / │
                     │     universal-http        │
                     └──────────┬───────────────┘
                                │
@@ -582,8 +582,9 @@
                     │                           │
                     │  容错: 首选引擎失败 →     │
                     │  按顺序尝试下一个引擎      │
-                    │  (edge → google-free →    │
-                    │   ai → universal-http)    │
+                    │  (edge → google →         │
+                    │   openai-api →            │
+                    │   universal-http)         │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
