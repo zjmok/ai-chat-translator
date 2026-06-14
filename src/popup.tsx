@@ -566,7 +566,7 @@ function IndexPopup() {
             checked={settings.fallbackEnabled}
             onChange={(e) => update({ fallbackEnabled: e.target.checked })}
           />
-          自动降级到备用引擎
+          翻译失败时自动降级到备用引擎（按列表顺序）
         </label>
       </div>
 
