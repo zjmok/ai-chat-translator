@@ -37,7 +37,7 @@ const THEMES = [
   { value: "dark", label: "深色模式" },
 ]
 
-function AISettingsModal({ onClose }: { onClose: () => void }) {
+function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: ThemeMode }) {
   const [settings, setSettings] = useState<AIProviderSettings>({ baseUrl: "", apiKey: "", model: "" })
   const [models, setModels] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
@@ -83,22 +83,34 @@ function AISettingsModal({ onClose }: { onClose: () => void }) {
     }
   }, [])
 
+  const isDark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+  const bgColor = isDark ? "#1e1e1e" : "#fff"
+  const textColor = isDark ? "#e0e0e0" : "#333"
+  const borderColor = isDark ? "#404040" : "#ddd"
+  const labelColor = isDark ? "#aaa" : "#666"
+  const mutedColor = isDark ? "#888" : "#999"
+  const inputBg = isDark ? "#2a2a2a" : "#fff"
+  const btnBg = isDark ? "#333" : "#f5f5f5"
+
   const inputStyle: React.CSSProperties = {
     width: "100%",
     padding: "6px 8px",
     borderRadius: 4,
-    border: "1px solid #ddd",
+    border: `1px solid ${borderColor}`,
     fontSize: 13,
     boxSizing: "border-box",
+    background: inputBg,
+    color: textColor,
   }
 
   const btnStyle: React.CSSProperties = {
     padding: "5px 10px",
     borderRadius: 4,
-    border: "1px solid #ddd",
-    background: "#f5f5f5",
+    border: `1px solid ${borderColor}`,
+    background: btnBg,
     fontSize: 12,
     cursor: "pointer",
+    color: textColor,
   }
 
   return (
@@ -108,18 +120,18 @@ function AISettingsModal({ onClose }: { onClose: () => void }) {
       justifyContent: "center", zIndex: 99999,
     }} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div style={{
-        background: "#fff", borderRadius: 12, width: 440,
+        background: bgColor, borderRadius: 12, width: 440,
         boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
         fontFamily: "system-ui, sans-serif",
       }}>
-        <div style={{ padding: "12px 16px", borderBottom: "1px solid #e5e5e5", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ fontSize: 15, fontWeight: 600 }}>AI 设置</span>
-          <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "#999" }}>&times;</button>
+        <div style={{ padding: "12px 16px", borderBottom: `1px solid ${borderColor}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>AI 设置</span>
+          <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
         </div>
 
         <div style={{ padding: "12px 16px" }}>
           <div style={{ marginBottom: 8 }}>
-            <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>Base URL</label>
+            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>Base URL</label>
             <input
               value={settings.baseUrl}
               onChange={(e) => update({ baseUrl: e.target.value })}
@@ -129,7 +141,7 @@ function AISettingsModal({ onClose }: { onClose: () => void }) {
           </div>
 
           <div style={{ marginBottom: 8 }}>
-            <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>API Key</label>
+            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>API Key</label>
             <input
               type="password"
               value={settings.apiKey}
@@ -141,7 +153,7 @@ function AISettingsModal({ onClose }: { onClose: () => void }) {
 
           <div style={{ marginBottom: 8 }}>
             <div style={{ display: "flex", gap: 8, marginBottom: 4 }}>
-              <label style={{ fontSize: 12, color: "#666", lineHeight: "28px" }}>Model</label>
+              <label style={{ fontSize: 12, color: labelColor, lineHeight: "28px" }}>Model</label>
               <button onClick={handleFetchModels} disabled={loading} style={{ ...btnStyle, marginLeft: "auto" }}>
                 {loading ? "加载中..." : "拉取模型"}
               </button>
@@ -550,7 +562,7 @@ function IndexPopup() {
         <div style={{ marginTop: 4 }}>翻译结果由第三方引擎提供，仅供参考</div>
       </div>
 
-      {showAISettings && <AISettingsModal onClose={() => setShowAISettings(false)} />}
+      {showAISettings && <AISettingsModal onClose={() => setShowAISettings(false)} theme={settings.theme} />}
     </div>
   )
 }
