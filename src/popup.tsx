@@ -208,7 +208,7 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
                 style={{ ...inputStyle, minHeight: 80, resize: "vertical", fontFamily: "monospace", fontSize: 12 }}
               />
               <div style={{ fontSize: 11, color: mutedColor, marginTop: 4, lineHeight: 1.5 }}>
-                可用变量: {"{{text}}"} 原文, {"{{targetLang}}"} 目标语言, {"{{sourceLang}}"} 源语言, {"{{sourceHint}}"} 源语言提示
+                 可用变量: {"{{text}}"} 原文, {"{{sourceLang}}"} 源语言, {"{{targetLang}}"} 目标语言, {"{{sourceHint}}"} 源语言提示（非 auto 时生成 " from {"{{sourceLang}}"}"，含前导空格）
               </div>
             </div>
           )}
@@ -237,11 +237,11 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
     url: "", method: "POST",
     headers: '{\n  "Content-Type": "application/json"\n}',
     bodyTemplate: '{\n  "text": "{{text}}",\n  "source": "{{sourceLang}}",\n  "target": "{{targetLang}}"\n}',
-    responsePath: "data.translation",
+    responsePath: "",
   })
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null)
-  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [showResponseHelp, setShowResponseHelp] = useState(false)
 
   useEffect(() => {
     getUniversalHTTPSettings().then(setSettings)
@@ -310,6 +310,20 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
         </div>
 
         <div style={{ padding: "12px 16px", overflowY: "auto", flex: 1 }}>
+          <div style={{
+            background: isDark ? "#3a3000" : "#fff8d6", border: `1px solid ${isDark ? "#665500" : "#f0d94e"}`,
+            borderRadius: 6, padding: "8px 10px", marginBottom: 12, fontSize: 12, color: isDark ? "#f0d94e" : "#8a6d00",
+            lineHeight: 1.5,
+          }}>
+            不知道如何填写? 把
+            <a
+              href="https://github.com/zjmok/AIChatTranslator/blob/main/skills/translation-engine-config/SKILL.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: isDark ? "#ffd700" : "#c49b00", fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}
+            > skill </a>
+            丢给 AI, 然后再把翻译 API 文档、接口说明、curl 示例、请求/响应 JSON 示例、其它代码示例中的任意一种丢给 AI
+          </div>
           <div style={{ marginBottom: 8 }}>
             <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>API URL</label>
             <input
@@ -320,27 +334,7 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
             />
           </div>
 
-          <div style={{ marginBottom: 8 }}>
-            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>Response Path</label>
-            <input
-              value={settings.responsePath}
-              onChange={(e) => update({ responsePath: e.target.value })}
-              placeholder="data.translation"
-              style={inputStyle}
-            />
-            <div style={{ fontSize: 11, color: mutedColor, marginTop: 2 }}>
-              JSON 响应中翻译结果的路径，如: translation / choices[0].message.content / data[0].translatedText
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 8 }}>
-            <button onClick={() => setShowAdvanced(!showAdvanced)} style={{ ...btnStyle, marginBottom: 4 }}>
-              {showAdvanced ? "收起高级设置" : "展开高级设置"}
-            </button>
-          </div>
-
-          {showAdvanced && (
-            <>
+          <>
               <div style={{ marginBottom: 8 }}>
                 <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>HTTP Method</label>
                 <select
@@ -384,8 +378,32 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
                   可用变量: {"{{text}}"} 原文, {"{{sourceLang}}"} 源语言, {"{{targetLang}}"} 目标语言
                 </div>
               </div>
+
+              <div style={{ marginBottom: 8 }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, color: labelColor, marginBottom: 4 }}>
+                  Response Path
+                  <span
+                    onClick={() => setShowResponseHelp(true)}
+                    style={{
+                      display: "inline-flex", alignItems: "center", justifyContent: "center",
+                      width: 12, height: 12, borderRadius: "50%", border: `1px solid ${mutedColor}`,
+                      fontSize: 9, lineHeight: "10px", cursor: "pointer", color: mutedColor,
+                      fontWeight: 600,
+                    }}
+                    title="查看响应示例"
+                  >?</span>
+                </label>
+                <input
+                  value={settings.responsePath}
+                  onChange={(e) => update({ responsePath: e.target.value })}
+                  placeholder="data.translation"
+                  style={inputStyle}
+                />
+                <div style={{ fontSize: 11, color: mutedColor, marginTop: 2 }}>
+                  JSON 响应中翻译结果的路径，如: translation / choices[0].message.content / data[0].translatedText
+                </div>
+              </div>
             </>
-          )}
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <button onClick={handleTest} disabled={testing} style={{ ...btnStyle, background: "#4a9eff", color: "#fff", border: "1px solid #4a9eff" }}>
@@ -401,6 +419,56 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
               </span>
             )}
           </div>
+
+          {showResponseHelp && (
+            <div style={{
+              position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+              background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center",
+              justifyContent: "center", zIndex: 99999,
+            }} onClick={(e) => { if (e.target === e.currentTarget) setShowResponseHelp(false) }}>
+              <div style={{
+                background: bgColor, borderRadius: 12, width: 440, maxHeight: "80vh", overflow: "auto",
+                boxShadow: "0 20px 60px rgba(0,0,0,0.3)", fontFamily: "monospace", fontSize: 12, padding: 20, color: textColor,
+              }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                  <span style={{ fontSize: 15, fontWeight: 600 }}>Response Path 示例</span>
+                  <button onClick={() => setShowResponseHelp(false)} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
+                </div>
+
+                <div style={{ marginBottom: 16 }}>
+                  <div style={{ fontWeight: 600, marginBottom: 6, color: "#4a9eff" }}>阿里云 (DashScope Qwen-MT)</div>
+                  <div style={{ background: inputBg, borderRadius: 6, padding: 10, marginBottom: 6 }}>
+                    <div style={{ color: mutedColor, marginBottom: 4 }}>响应结构:</div>
+                    {`{
+  "output": {
+    "choices": [
+      { "message": { "content": "你好" } }
+    ]
+  }
+}`}
+                  </div>
+                  <div style={{ display: "flex", gap: 4 }}>
+                    <span style={{ color: mutedColor }}>Response Path:</span>
+                    <span style={{ color: "#22c55e", fontWeight: 600 }}>output.choices[0].message.content</span>
+                  </div>
+                </div>
+
+                <div style={{ marginBottom: 8 }}>
+                  <div style={{ fontWeight: 600, marginBottom: 6, color: "#4a9eff" }}>Edge (微软翻译)</div>
+                  <div style={{ background: inputBg, borderRadius: 6, padding: 10, marginBottom: 6 }}>
+                    <div style={{ color: mutedColor, marginBottom: 4 }}>响应结构:</div>
+                    {`[
+  { "translations": [{ "text": "Hello" }] }
+]`}
+                  </div>
+                  <div style={{ display: "flex", gap: 4 }}>
+                    <span style={{ color: mutedColor }}>Response Path:</span>
+                    <span style={{ color: "#22c55e", fontWeight: 600 }}>[0].translations[0].text</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
