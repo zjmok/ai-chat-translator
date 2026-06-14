@@ -18,6 +18,76 @@ let isTranslatingInput = false
 let isSendingByExtension = false
 let lastUserOriginalText: string = ""
 
+/**
+ * Create and show a confirmation modal for semi-auto mode
+ * Returns the edited text if confirmed, or null if cancelled
+ */
+function showTranslationConfirmModal(
+  originalText: string,
+  translatedText: string,
+  sourceLang: string,
+  targetLang: string
+): Promise<{ text: string; action: "send" | "edit" } | null> {
+  return new Promise((resolve) => {
+    const overlay = document.createElement("div")
+    overlay.className = "lf-confirm-modal-overlay"
+
+    const modal = document.createElement("div")
+    modal.className = "lf-confirm-modal"
+
+    const langLabel = `${sourceLang.toUpperCase()} → ${targetLang.toUpperCase()}`
+
+    modal.innerHTML = `
+      <div class="lf-confirm-header">
+        <span class="lf-confirm-title">🌐 ${langLabel}</span>
+      </div>
+      <div class="lf-confirm-body">
+        <div class="lf-confirm-label">原文</div>
+        <div class="lf-confirm-text">${originalText}</div>
+        <div class="lf-confirm-label-row">
+          <span class="lf-confirm-label">翻译</span>
+          <button class="lf-btn-reset">重置</button>
+        </div>
+        <textarea class="lf-confirm-textarea" rows="4">${translatedText}</textarea>
+      </div>
+      <div class="lf-confirm-footer">
+        <button class="lf-btn lf-btn-send">发送</button>
+        <button class="lf-btn lf-btn-cancel">取消</button>
+      </div>
+    `
+
+    overlay.appendChild(modal)
+    document.body.appendChild(overlay)
+
+    const textarea = modal.querySelector(".lf-confirm-textarea") as HTMLTextAreaElement
+    const resetBtn = modal.querySelector(".lf-btn-reset")!
+    const sendBtn = modal.querySelector(".lf-btn-send")!
+    const cancelBtn = modal.querySelector(".lf-btn-cancel")!
+
+    const cleanup = (result: { text: string; action: "send" | "edit" } | null) => {
+      overlay.remove()
+      resolve(result)
+    }
+
+    resetBtn.addEventListener("click", () => {
+      textarea.value = translatedText
+      textarea.focus()
+    })
+
+    sendBtn.addEventListener("click", () => {
+      cleanup({ text: textarea.value, action: "send" })
+    })
+
+    cancelBtn.addEventListener("click", () => cleanup(null))
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) cleanup(null)
+    })
+
+    textarea.focus()
+    textarea.select()
+  })
+}
+
 function detectAdapter(): SiteAdapter | null {
   const adapters: SiteAdapter[] = [new ChatGPTAdapter()]
   for (const a of adapters) {
@@ -74,7 +144,7 @@ async function handleInputTranslation(inputText: string): Promise<void> {
   }
 
   const settings = await getSettings()
-  console.log("[Lingua Flow] Translating:", { native: settings.nativeLanguage, site: settings.siteLanguage, text: inputText.substring(0, 50) })
+  console.log("[Lingua Flow] Translating:", { native: settings.nativeLanguage, site: settings.siteLanguage, mode: settings.translationMode, text: inputText.substring(0, 50) })
 
   isTranslatingInput = true
   try {
@@ -84,7 +154,27 @@ async function handleInputTranslation(inputText: string): Promise<void> {
     // Input: auto-detect source → site language
     const translated = await translateText(inputText, "auto", settings.siteLanguage)
     console.log("[Lingua Flow] Translated:", translated.substring(0, 100))
-    adapter.setInputText(translated)
+
+    // Semi-auto mode: show confirmation modal
+    if (settings.translationMode === "semi-auto") {
+      const result = await showTranslationConfirmModal(
+        inputText,
+        translated,
+        settings.nativeLanguage,
+        settings.siteLanguage
+      )
+      if (result === null) {
+        // User cancelled
+        isTranslatingInput = false
+        return
+      }
+      // Use edited or original translated text
+      adapter.setInputText(result.text)
+    } else {
+      // Auto mode: use translated text directly
+      adapter.setInputText(translated)
+    }
+
     await new Promise(resolve => setTimeout(resolve, 100))
     isSendingByExtension = true
     adapter.sendMessage()

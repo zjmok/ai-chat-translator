@@ -111,6 +111,231 @@
   text-align: right;
 }
 
+/* Confirmation Modal - Light Mode */
+.lf-confirm-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 99999;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.lf-confirm-modal {
+  background: #fff;
+  border-radius: 12px;
+  width: 400px;
+  max-width: 90vw;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+
+.lf-confirm-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid #e5e5e5;
+  background: #fafafa;
+}
+
+.lf-confirm-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #333;
+}
+
+.lf-confirm-body {
+  padding: 16px 20px;
+}
+
+.lf-confirm-label {
+  font-size: 12px;
+  color: #888;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.lf-confirm-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.lf-confirm-label-row .lf-confirm-label {
+  margin-bottom: 0;
+}
+
+.lf-btn-reset {
+  padding: 2px 8px;
+  font-size: 11px;
+  color: #666;
+  background: #e5e5e5;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.lf-btn-reset:hover {
+  background: #d5d5d5;
+  color: #333;
+}
+
+.lf-confirm-text {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #333;
+  padding: 10px 12px;
+  background: #f5f5f5;
+  border-radius: 6px;
+  margin-bottom: 16px;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.lf-confirm-textarea {
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 10px 12px;
+  border: 2px solid #4a9eff;
+  border-radius: 6px;
+  margin-bottom: 16px;
+  resize: vertical;
+  font-family: inherit;
+  outline: none;
+  box-sizing: border-box;
+  background: #fff;
+  color: #333;
+}
+
+.lf-confirm-textarea:focus {
+  border-color: #2563eb;
+}
+
+.lf-confirm-footer {
+  padding: 12px 20px;
+  border-top: 1px solid #e5e5e5;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.lf-btn {
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid #ddd;
+  background: #fff;
+  color: #333;
+  transition: all 0.15s;
+}
+
+.lf-btn:hover {
+  background: #f5f5f5;
+}
+
+.lf-btn-send {
+  background: #4a9eff;
+  border-color: #4a9eff;
+  color: #fff;
+}
+
+.lf-btn-send:hover {
+  background: #3a8eef;
+}
+
+.lf-btn-cancel {
+  background: #f5f5f5;
+  border-color: #e5e5e5;
+}
+
+.lf-btn-cancel:hover {
+  background: #e5e5e5;
+}
+
+/* Dark Mode */
+@media (prefers-color-scheme: dark) {
+  .lf-confirm-modal {
+    background: #1e1e1e;
+    border: 1px solid #333;
+  }
+
+  .lf-confirm-header {
+    background: #252525;
+    border-bottom-color: #333;
+  }
+
+  .lf-confirm-title {
+    color: #e0e0e0;
+  }
+
+  .lf-confirm-label {
+    color: #888;
+  }
+
+  .lf-btn-reset {
+    background: #333;
+    color: #aaa;
+  }
+
+  .lf-btn-reset:hover {
+    background: #444;
+    color: #fff;
+  }
+
+  .lf-confirm-text {
+    background: #2a2a2a;
+    color: #e0e0e0;
+  }
+
+  .lf-confirm-textarea {
+    background: #2a2a2a;
+    color: #e0e0e0;
+    border-color: #4a9eff;
+  }
+
+  .lf-confirm-footer {
+    border-top-color: #333;
+  }
+
+  .lf-btn {
+    background: #2a2a2a;
+    border-color: #444;
+    color: #e0e0e0;
+  }
+
+  .lf-btn:hover {
+    background: #333;
+  }
+
+  .lf-btn-send {
+    background: #4a9eff;
+    border-color: #4a9eff;
+    color: #fff;
+  }
+
+  .lf-btn-send:hover {
+    background: #3a8eef;
+  }
+
+  .lf-btn-cancel {
+    background: #2a2a2a;
+    border-color: #444;
+  }
+
+  .lf-btn-cancel:hover {
+    background: #333;
+  }
+}
+
 /* Input translation indicator */
 .lf-input-indicator {
   position: absolute;
