@@ -53,13 +53,27 @@
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  4. CompletionDetector    │
-                    │     ChatGPT / Claude /    │
-                    │     Gemini 专用检测器     │
+                    │  4. TranslationManager    │
+                    │     逐段翻译 + 独立缓存   │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  5. applyTheme(settings)  │
+                    │  5. ExtractorChain        │
+                    │     Markdown 提取降级链   │
+                    │     NativeCopy → HTML →   │
+                    │     PlainText             │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  6. adapter.              │
+                    │     createCompletion-     │
+                    │     Detector()            │
+                    │     (站点专用检测器)       │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  7. applyTheme(settings)  │
+                    │     adapter.observeTheme()│
                     └──────────┬───────────────┘
                                │
               ┌────────────────┼────────────────┐
@@ -72,12 +86,13 @@
                         └─────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  6. storage.watch()       │
+                    │  8. storage.watch()       │
                     │     监听 settings 变更    │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  7. URL 轮询 (1s)         │
+                    │  9. onUrlChange()         │
+                    │     History API 拦截      │
                     │     SPA 导航检测 → re-hook│
                     └──────────────────────────┘
 ```
@@ -285,8 +300,9 @@
                     └──────────┬───────────────┘
                                │ 否
                     ┌──────────▼───────────────┐
-                    │  waitForCompletion()      │
-                    │  (防抖 + 状态检测 + 30s超时)│
+                    │  completionDetector       │
+                    │  .waitForCompletion()     │
+                    │  (adapter 专用检测器)     │
                     └──────────┬───────────────┘
                                │ 完成
                     ┌──────────▼───────────────┐
@@ -299,75 +315,61 @@
                     └──────────┬───────────────┘
                                │ 非空
                     ┌──────────▼───────────────┐
-                    │  获取 Markdown (降级链)    │
-                    └──────┬──────────────────┘
-                           │
-              ┌────────────▼────────────────┐
-              │  getResponseMarkdown()       │
-              │  有此方法?                   │
-              └──────┬──────────┬───────────┘
-                     │          │
-                   有│          │无
-                     ▼          │
-        ┌────────────────────┐  │
-        │ 调用站点原生复制    │  │
-        │ 按钮获取 Markdown  │  │
-        └──────┬─────────────┘  │
-               │                │
-        成功? ──┬── 否          │
-               │                │
-               ▼                ▼
-        ┌─────────────┐  ┌─────────────┐
-        │ markdownText│  │ htmlToMar-  │
-        │ = nativeMd  │  │ kdown(html) │
-        └─────────────┘  │ (Turndown)  │
-                         └──────┬──────┘
-                                │
-                         html 存在?
-                         ┌──────┴──────┐
-                       是│             │否
-                         ▼             ▼
-                  ┌─────────────┐ ┌─────────────┐
-                  │ markdownText│ │ markdownText│
-                  │ = htmlToMd  │ │ = finalText │
-                  └─────────────┘ │ (纯文本兜底) │
-                                  └─────────────┘
-                                       │
-                    ┌──────────────────┘
-                    │  markdownText
-                    ▼
+```
+
+### Markdown 提取降级链 (ExtractorChain)
+
+```
+                    ┌──────────────────────────────────────────────┐
+                    │  ExtractorChain.extract(element)             │
+                    │  按顺序尝试，首个非空结果胜出                 │
+                    └──────────────────────┬───────────────────────┘
+                                           │
+                    ┌──────────────────────▼───────────────────────┐
+                    │  1. NativeCopyExtractor                       │
+                    │     adapter.getCopyButton?(element)           │
+                    │     → 拦截 clipboard.writeText                │
+                    │     → 点击复制按钮                            │
+                    │     → 捕获原始 Markdown                       │
+                    │     (ChatGPT/Claude 可用，Gemini 不可用)      │
+                    └──────────┬──────────────────────┬────────────┘
+                          成功 │                      │ 失败/无按钮
+                               ▼                      ▼
+                    ┌────────────────┐  ┌────────────────────────────┐
+                    │ return markdown│  │ 2. HtmlMarkdownExtractor   │
+                    └────────────────┘  │    adapter.getResponseHTML()│
+                                        │    → Turndown HTML→Markdown │
+                                        └──────┬─────────────┬───────┘
+                                           成功 │             │ 失败
+                                                ▼             ▼
+                                        ┌────────────┐ ┌──────────────┐
+                                        │ return md  │ │3. PlainText- │
+                                        └────────────┘ │  Extractor   │
+                                                       │  getResponse │
+                                                       │  Text()      │
+                                                       │  纯文本兜底  │
+                                                       └──────────────┘
+```
+
+### 翻译流程
+
+```
                     ┌──────────────────────────┐
+                    │  markdownText            │
+                    │  (来自 ExtractorChain)   │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
                     │  translateMarkdown()      │
                     │  (Markdown AST 翻译)      │
-                    └──────────┬───────────────┘
-                               │
-                    ┌──────────▼───────────────┐
-                    │  查缓存 (IndexedDB)       │
-                    │  SHA-256 key              │
-                    └──────┬──────────┬────────┘
-                    命中   │          │  未命中
-                           ▼          ▼
-                    直接返回     chunkText() 长文本分片
-                    缓存译文     │
-                                 ▼
-                    ┌──────────────────────────┐
-                    │  逐 chunk 翻译            │
-                    │  TranslatorManager       │
-                    │  多 Provider 容错降级     │
-                    │  Google → Edge → AI       │
-                    └──────────┬───────────────┘
-                               │
-                    ┌──────────▼───────────────┐
-                    │  所有 chunk 翻译完成后     │
-                    │  拼回完整文本             │
-                    │  setCachedTranslation()   │
-                    │  originalText = allText   │
-                    │  (缓存完整文本)           │
-                    └──────────┬───────────────┘
-                               │
-                    ┌──────────▼───────────────┐
-                    │  split(SEP) 还原文本节点  │
-                    │  → translatedMarkdown     │
+                    │                          │
+                    │  1. marked.lexer()        │
+                    │  2. extractFromTokens()   │
+                    │  3. TranslationManager    │
+                    │     .translateBatch()     │
+                    │     逐段翻译 (无 SEP)     │
+                    │  4. segments[i].replace() │
+                    │  5. tokensToMarkdown()    │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
@@ -394,8 +396,8 @@
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  insertOverlay()          │
-                    │  (adapter 或默认方式)     │
+                    │  adapter.insertOverlay?() │
+                    │  或默认插入方式           │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
@@ -443,7 +445,8 @@
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  insertOverlay()          │
+                    │  adapter.insertOverlay?() │
+                    │  或默认插入方式           │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
@@ -492,43 +495,33 @@
                     └──────────┬───────────────┘
                                │ segments
                     ┌──────────▼───────────────┐
-                    │  3. texts.join(SEP)       │
-                    │  SEP = "\n\n__LF_SEP__\n\n"│
-                    │  → allText: string        │
-                    └──────────┬───────────────┘
-                               │
-                    ┌──────────▼───────────────┐
-                    │  4. translateFn(texts)    │
+                    │  3. translateFn(texts)    │
                     │  (外部回调执行翻译)        │
                     │                          │
                     │  ┌─────────────────────┐ │
-                    │  │ 查缓存 (可选)       │ │
-                    │  │ → 命中直接返回      │ │
-                    │  └──────────┬──────────┘ │
-                    │             │ 未命中      │
-                    │  ┌──────────▼──────────┐ │
-                    │  │ chunkText(allText)  │ │
-                    │  │ 长文本分片          │ │
-                    │  └──────────┬──────────┘ │
-                    │             │             │
-                    │  ┌──────────▼──────────┐ │
-                    │  │ 逐 chunk 翻译       │ │
-                    │  │ translator.translate│ │
-                    │  └──────────┬──────────┘ │
-                    │             │             │
-                    │  ┌──────────▼──────────┐ │
-                    │  │ split(SEP) 还原     │ │
-                    │  │ → translatedTexts   │ │
+                    │  │ TranslationManager  │ │
+                    │  │ .translateBatch()   │ │
+                    │  │                     │ │
+                    │  │ 逐段翻译:           │ │
+                    │  │  for each segment:  │ │
+                    │  │    查缓存 → 命中返回 │ │
+                    │  │    未命中:           │ │
+                    │  │    chunkText(text)   │ │
+                    │  │    逐 chunk 翻译    │ │
+                    │  │    写缓存           │ │
+                    │  │                     │ │
+                    │  │ 无 __LF_SEP__ 拼接  │ │
+                    │  │ 每段独立缓存+翻译   │ │
                     │  └─────────────────────┘ │
                     └──────────┬───────────────┘
                                │ translatedTexts
                     ┌──────────▼───────────────┐
-                    │  5. segments[i].replace() │
+                    │  4. segments[i].replace() │
                     │  写回 Token 树            │
                     └──────────┬───────────────┘
                                │ tokens (已翻译)
                     ┌──────────▼───────────────┐
-                    │  6. tokensToMarkdown()    │
+                    │  5. tokensToMarkdown()    │
                     │  重建 Markdown            │
                     │  块级: \n\n               │
                     │  表格: \n                 │
@@ -594,11 +587,9 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│  IndexedDB: lingua-flow-cache                                       │
-│  Key: SHA-256(originalText + sourceLang + targetLang + provider)    │
-│                                                                     │
-│  注意: originalText 是 allText (texts.join("__LF_SEP__")),         │
-│        不是用户输入的原始文本                                        │
+│  IndexedDB: lingua-flow-cache (DB_VERSION = 5)                     │
+│  Key: SHA-256(V1:originalText + sourceLang + targetLang + provider)│
+│  CACHE_KEY_VERSION = 1 (bump to invalidate all old entries)        │
 └──────────────────────────────────┬──────────────────────────────────┘
                                    │
            ┌───────────────────────┼───────────────────────┐
@@ -608,8 +599,9 @@
     │  getCached.. │        │  setCached.. │        │  findOrig.. │
     │             │        │             │        │             │
     │  入口:       │        │  入口:       │        │  入口:       │
-    │  输入翻译时  │        │  发送译文时  │        │  用户消息   │
-    │  输出翻译时  │        │  输出翻译时  │        │  Overlay    │
+    │  Translation │        │  Translation │        │  用户消息   │
+    │  Manager     │        │  Manager     │        │  Overlay    │
+    │  逐段查缓存  │        │  逐段写缓存  │        │             │
     └─────────────┘        └─────────────┘        └─────────────┘
 ```
 
@@ -617,10 +609,10 @@
 
 | 管道 | 模式 | 写入时机 | 说明 |
 |------|------|---------|------|
-| 输入翻译 | auto | 发送译文前 | 翻译完成后统一写入，key = allText |
-| 输入翻译 | semi-auto (发送) | 用户确认后 | 用户编辑的译文才缓存，key = allText |
+| 输入翻译 | auto | 发送译文前 | 翻译完成后统一写入 |
+| 输入翻译 | semi-auto (发送) | 用户确认后 | 用户编辑的译文才缓存 |
 | 输入翻译 | semi-auto (直接发送) | 不写入 | 使用原文，无需缓存 |
-| 输出翻译 | any | 所有 chunk 翻译后 | 缓存完整文本，key = allText |
+| 输出翻译 | any | TranslationManager 逐段写入 | 每段独立缓存 |
 | 用户消息 | any | 不写入 | 只读取已有缓存 |
 
 ---
@@ -642,9 +634,9 @@
               └────────┬───────┘  └───┬────────────┘
                        │              │
               ┌────────▼───────┐  ┌───▼────────────┐
-              │ 重新创建       │  │ applyTheme()   │
-              │ TranslatorManager│  │ 更新 CSS 变量  │
-              └────────────────┘  │ 重新绑定监听    │
+              │ 重新创建       │  │ adapter.        │
+              │ TranslatorManager│  │ observeTheme() │
+              └────────────────┘  │ 更新 CSS 变量  │
                                   └────────────────┘
 ```
 
@@ -654,8 +646,14 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│  setInterval(1000)                                                  │
-│  检测 location.href 变化                                            │
+│  onUrlChange() — History API 拦截                                   │
+│                                                                     │
+│  拦截:                                                              │
+│    - history.pushState (SPA 路由跳转)                               │
+│    - history.replaceState (SPA 路由替换)                             │
+│    - popstate 事件 (浏览器前进/后退)                                 │
+│                                                                     │
+│  替代旧方案: setInterval(1000) URL 轮询                             │
 └──────────────────────────────────┬──────────────────────────────────┘
                                    │ URL 变化
                     ┌──────────▼───────────────┐
@@ -695,12 +693,10 @@ string (用户输入)
 
 ```
 Element (DOM)
-  → string (Markdown, 复制按钮/Turndown/纯文本)
+  → string (Markdown, ExtractorChain 降级提取)
   → Token[] (marked lexer)
   → string[] (可翻译文本节点)
-  → string (拼接 + 分隔符)
-  → string (翻译引擎输出)
-  → string[] (split 还原)
+  → string[] (TranslationManager 逐段翻译)
   → Token[] (写回 token 树)
   → string (重建 Markdown)
   → string (HTML, Marked 渲染)
@@ -711,10 +707,11 @@ Element (DOM)
 
 ```
 IndexedDB Entry:
-  originalText: string    // 原文
-  translatedText: string  // 译文
-  sourceLanguage: string  // 源语言
-  targetLanguage: string  // 目标语言
-  provider: string        // 翻译引擎
-  timestamp: number       // 时间戳
+  key: string              // SHA-256(V1:originalText + source + target + provider)
+  originalText: string     // 原文
+  translatedText: string   // 译文
+  sourceLanguage: string   // 源语言
+  targetLanguage: string   // 目标语言
+  provider: string         // 翻译引擎
+  timestamp: number        // 时间戳
 ```

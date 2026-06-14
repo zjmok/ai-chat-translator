@@ -12,7 +12,8 @@ LinguaFlow 有两条翻译管线，分别处理用户输入和 AI 输出：
 
 ┌──────────────────────────────────────────────────────────────┐
 │                       AI 输出管线                             │
-│  AI 回复 DOM → 获取 Markdown → Markdown AST 翻译 → 显示翻译  │
+│  AI 回复 DOM → ExtractorChain 降级提取 → Markdown AST 翻译   │
+│  → TranslationManager 逐段翻译 → 显示翻译                    │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -47,17 +48,12 @@ LinguaFlow 有两条翻译管线，分别处理用户输入和 AI 输出：
 │      保留: link URL, 图片 URL    │  URL 不翻译，只翻译 alt text
 │      → [{text, replace}, ...]    │
 │                                  │
-│  2c. texts.join(SEP)             │  用分隔符拼接文本
-│      SEP = "\n\n__LF_SEP__\n\n"  │
+│  2c. TranslationManager          │  逐段翻译（无 __LF_SEP__）
+│      .translateBatch(texts)      │  每段独立缓存 + 独立翻译
 │                                  │
-│  2d. translateFn(texts)          │  调用翻译引擎
-│      → 拆分 chunk               │
-│      → 逐 chunk 翻译            │
-│      → split(SEP) 还原           │
+│  2d. segments[i].replace(t)      │  写回 token 树
 │                                  │
-│  2e. segments[i].replace(t)      │  写回 token 树
-│                                  │
-│  2f. tokensToMarkdown(tokens)    │  重建 Markdown
+│  2e. tokensToMarkdown(tokens)    │  重建 Markdown
 │      → 输出翻译后的 Markdown     │
 └──────────┬───────────────────────┘
            │
@@ -101,7 +97,7 @@ AI 回复 DOM Element
     ▼
 ┌──────────────────────────────────────────────────┐
 │ 1. CompletionDetector.waitForCompletion()        │  等待流式输出完成
-│    (防抖 + 状态检测 + 30s 超时)                   │
+│    (adapter 专用检测器)                           │
 └──────────┬───────────────────────────────────────┘
            │
            ▼
@@ -111,21 +107,27 @@ AI 回复 DOM Element
            │
            ▼
 ┌──────────────────────────────────────────────────┐
-│ 3. 获取 Markdown 文本（优先级递减）               │
+│ 3. ExtractorChain.extract(element)               │  Markdown 提取降级链
+│    (src/utils/extractor.ts)                      │
 │                                                  │
-│  3a. SiteAdapter.getResponseMarkdown(element)    │  ★ 优先：站点原生复制按钮
-│      拦截 clipboard.writeText                    │  ChatGPT 复制按钮写入的
-│      点击复制按钮                                 │  text/plain 就是原始 Markdown
-│      捕获剪贴板数据                               │  最准确，保留所有格式
+│  3a. NativeCopyExtractor                         │  ★ 优先：拦截站点复制按钮
+│      adapter.getCopyButton?(element)             │  ChatGPT/Claude 可用
+│      → 拦截 clipboard.writeText                  │  Gemini 不可用（toast 干扰）
+│      → 点击复制按钮                              │
+│      → 捕获剪贴板数据                             │
 │      → string | null                             │
 │                                                  │
-│  3b. htmlToMarkdown(originalHTML)                │  降级：Turndown HTML→Markdown
-│      (src/utils/overlay.ts)                      │  从 .markdown 元素的 innerHTML
-│      TurndownService + GFM plugin                │  转换为 Markdown
-│      → string                                    │
+│  3b. HtmlMarkdownExtractor                       │  降级：Turndown HTML→Markdown
+│      adapter.getResponseHTML(element)            │  从内容元素的 innerHTML
+│      → htmlToMarkdown(html)                      │  转换为 Markdown
+│      → string | null                             │
 │                                                  │
-│  3c. getResponseText(element)                    │  兜底：纯文本
-│      → string                                    │  无格式信息
+│  3c. PlainTextExtractor                          │  兜底：纯文本
+│      adapter.getResponseText(element)            │  无格式信息
+│      → string | null                             │
+│                                                  │
+│  3d. 最终 fallback                               │  所有 extractor 失败时
+│      adapter.getResponseText(element)            │  返回纯文本
 └──────────┬───────────────────────────────────────┘
            │ markdownText: string
            ▼
@@ -152,18 +154,14 @@ AI 回复 DOM Element
 │        - image alt text (不翻译 URL)              │
 │      → [{text, replace}, ...]                    │
 │                                                  │
-│  4c. texts.join("\n\n__LF_SEP__\n\n")            │  拼接为翻译输入
+│  4c. TranslationManager.translateBatch(texts)    │  逐段翻译
+│      for each segment:                           │  无 __LF_SEP__ 拼接
+│        查缓存 → 命中返回                          │  每段独立缓存
+│        未命中: chunkText → 逐 chunk 翻译 → 写缓存 │
 │                                                  │
-│  4d. 翻译引擎处理                                 │
-│      4d-1. 查缓存 (IndexedDB, SHA-256 key)       │
-│      4d-2. chunkText() 长文本分片                 │
-│      4d-3. TranslatorManager.translate()         │
-│             多 Provider 容错自动降级              │
-│      4d-4. split(SEP) 还原为独立翻译              │
+│  4d. segments[i].replace(translated)             │  写回 token 树
 │                                                  │
-│  4e. segments[i].replace(translated)             │  写回 token 树
-│                                                  │
-│  4f. tokensToMarkdown(tokens)                    │  重建 Markdown
+│  4e. tokensToMarkdown(tokens)                    │  重建 Markdown
 │      块级元素间: \n\n                             │
 │      表格行间: \n                                 │
 │      列表项间: \n                                 │
@@ -200,7 +198,8 @@ AI 回复 DOM Element
 │      失败:                                       │
 │        - 失败提示 + 重新翻译按钮                  │
 │                                                  │
-│  6c. insertTranslationOverlay(element, overlay)  │  插入到 DOM
+│  6c. adapter.insertOverlay?()                    │  插入到 DOM
+│      或默认插入方式                               │
 │      不破坏原始消息 DOM                           │
 │      翻译层独立插入                               │
 └──────────────────────────────────────────────────┘
@@ -220,7 +219,18 @@ AI 输出 DOM：
 </div>
 ```
 
-Step 3a 获取的 Markdown（原生复制按钮）：
+Step 3a 获取的 Markdown（NativeCopyExtractor，ChatGPT/Claude）：
+```markdown
+### Italy
+
+- Pizza
+- Lasagna
+
+```python
+print("hello")
+```
+
+Step 3b 获取的 Markdown（HtmlMarkdownExtractor，Gemini 降级）：
 ```markdown
 ### Italy
 
@@ -237,7 +247,14 @@ Step 4b 提取的文本节点：
 ```
 （`print("hello")` 被跳过）
 
-Step 4f 重建的翻译 Markdown：
+Step 4c TranslationManager 逐段翻译：
+```
+"Italy" → 缓存未命中 → 翻译 → "意大利" → 写缓存
+"Pizza" → 缓存未命中 → 翻译 → "披萨" → 写缓存
+"Lasagna" → 缓存未命中 → 翻译 → "千层面" → 写缓存
+```
+
+Step 4e 重建的翻译 Markdown：
 ```markdown
 ### 意大利
 
@@ -257,8 +274,12 @@ Step 6a 渲染为 HTML 显示。
 ### 3.1 SiteAdapter（站点适配器）
 
 ```
-src/adapters/types.ts    — 接口定义
-src/adapters/chatgpt.ts  — ChatGPT 实现
+src/adapters/types.ts        — 接口定义
+src/adapters/constants.ts    — 共享常量
+src/adapters/overlay-utils.ts — Overlay 插入工具
+src/adapters/chatgpt.ts      — ChatGPT 实现
+src/adapters/gemini.ts       — Gemini 实现
+src/adapters/claude.ts       — Claude 实现
 ```
 
 | 方法 | 输入管线 | 输出管线 | 说明 |
@@ -268,20 +289,73 @@ src/adapters/chatgpt.ts  — ChatGPT 实现
 | `getInputText()` | ✓ | - | 读取输入文本 |
 | `setInputText(text)` | ✓ | - | 写入翻译后的文本 |
 | `sendMessage()` | ✓ | - | 模拟发送 |
+| `getSendButton()` | ✓ | - | 获取发送按钮（loading 状态） |
 | `getResponseElements()` | - | ✓ | 获取所有 AI 回复元素 |
 | `getResponseText(el)` | - | ✓ | 获取纯文本（判空/语言检测） |
-| `getResponseMarkdown?(el)` | - | ✓ | ★ 可选，优先：站点原生 Markdown |
+| `getResponseHTML(el)` | - | ✓ | 获取 HTML（HtmlMarkdownExtractor） |
+| `getCopyButton?(el)` | - | ✓ | ★ 可选，NativeCopyExtractor 使用 |
 | `isTranslated(el)` | - | ✓ | 是否已翻译 |
 | `markTranslated(el, id)` | - | ✓ | 标记已翻译 |
 | `getMessageId(el)` | - | ✓ | 消息唯一 ID |
 | `observeMessages(cb, role)` | - | ✓ | 监听新消息（含角色区分） |
+| `insertOverlay?()` | - | ✓ | ★ 可选，自定义 overlay 插入位置 |
+| `getUserMessageElements()` | - | ✓ | 获取所有用户消息元素 |
+| `createCompletionDetector()` | - | ✓ | 创建站点专用完成检测器 |
+| `observeTheme?()` | - | - | ★ 可选，监听主题变化 |
 
 **新增站点适配器时**：
 - 必须实现所有非可选方法
-- 强烈建议实现 `getResponseMarkdown()`，通过拦截站点原生复制按钮获取原始 Markdown
-- 如果站点没有复制按钮，会降级到 Turndown HTML→Markdown 转换
+- 强烈建议实现 `getCopyButton()`，通过拦截站点原生复制按钮获取原始 Markdown
+- 如果站点复制按钮有副作用（如 Gemini 的 toast 通知），不实现即可自动降级
 
-### 3.2 Markdown AST 翻译（markdown-ast.ts）
+### 3.2 ExtractorChain（Markdown 提取降级链）
+
+```
+src/utils/extractor.ts
+```
+
+| 类 | 作用 | 优先级 |
+|------|------|------|
+| `ExtractorChain` | 按顺序尝试各 extractor，首个非空结果胜出 | — |
+| `NativeCopyExtractor` | 拦截站点复制按钮的剪贴板写入 | 最高 |
+| `HtmlMarkdownExtractor` | Turndown HTML→Markdown 转换 | 中 |
+| `PlainTextExtractor` | 纯文本兜底 | 最低 |
+
+**各平台降级策略**：
+
+| 平台 | NativeCopy | HtmlMarkdown | PlainText |
+|------|-----------|-------------|-----------|
+| ChatGPT | ✓ (复制按钮) | ✓ | ✓ |
+| Claude | ✓ (复制按钮) | ✓ | ✓ |
+| Gemini | ✗ (toast 干扰) | ✓ (首选) | ✓ |
+
+### 3.3 TranslationManager（逐段翻译）
+
+```
+src/translation/manager.ts
+```
+
+| 方法 | 作用 |
+|------|------|
+| `translateBatch(texts, source, target)` | 逐段翻译，每段独立缓存 |
+
+**核心改进**：消除 `__LF_SEP__` 拼接/拆分模式。
+
+旧方案：
+```
+texts.join("__LF_SEP__") → 翻译整段 → split("__LF_SEP__")
+```
+问题：Google Translate 会修改 `__LF_SEP__`（如翻译为 `__LF_九月__`）。
+
+新方案：
+```
+for each text in texts:
+  查缓存 → 命中返回
+  chunkText → 逐 chunk 翻译 → 写缓存
+```
+每段独立缓存+翻译，无需分隔符。
+
+### 3.4 Markdown AST 翻译（markdown-ast.ts）
 
 ```
 src/utils/markdown-ast.ts
@@ -314,18 +388,18 @@ src/utils/markdown-ast.ts
 - 列表项之间：`\n`（无空行）
 - 嵌套列表：缩进 2 空格
 
-### 3.3 HTML ↔ Markdown 转换（overlay.ts）
+### 3.5 HTML ↔ Markdown 转换（markdown.ts）
 
 ```
-src/utils/overlay.ts
+src/utils/markdown.ts
 ```
 
 | 函数 | 方向 | 库 | 说明 |
 |------|------|-----|------|
-| `htmlToMarkdown(html)` | HTML → Markdown | Turndown + GFM | 降级方案 |
-| `markdownToHtml(md)` | Markdown → HTML | Marked | 渲染翻译结果 |
+| `htmlToMarkdown(html)` | HTML → Markdown | Turndown + GFM | HtmlMarkdownExtractor 使用 |
+| `markdownToHtml(md)` | Markdown → HTML | Marked | overlay 渲染翻译结果 |
 
-### 3.4 翻译引擎（providers/）
+### 3.6 翻译引擎（providers/）
 
 ```
 src/providers/types.ts   — Translator 接口
@@ -337,40 +411,59 @@ src/providers/ai.ts          — AI Provider (OpenAI/Gemini/Ollama)
 
 Manager 自动降级：Google Free → Edge → AI → ...
 
-### 3.5 缓存（storage/cache.ts）
+### 3.7 缓存（storage/cache.ts）
 
 ```
 src/storage/cache.ts — IndexedDB 翻译缓存
 ```
 
-- Key: SHA-256(originalText + sourceLang + targetLang + provider)
+- Key: `SHA-256(V{CACHE_KEY_VERSION}:originalText + sourceLang + targetLang + provider)`
+- `CACHE_KEY_VERSION = 1`：bump 版本号即可自动失效旧缓存
 - 命中缓存时跳过翻译 API 调用
+
+### 3.8 SPA 导航检测（navigation.ts）
+
+```
+src/utils/navigation.ts
+```
+
+| 函数 | 作用 |
+|------|------|
+| `onUrlChange(callback)` | History API 拦截，替代 URL 轮询 |
+
+拦截 `pushState`、`replaceState`、`popstate` 事件，检测 SPA 路由变化。
 
 ---
 
 ## 四、新增 AI Chat 站点适配指南
 
-以适配 Gemini 为例：
+以适配新站点为例：
 
 ### 4.1 创建适配器
 
 ```typescript
-// src/adapters/gemini.ts
-import type { SiteAdapter } from "./types"
+// src/adapters/newsite.ts
+import type { SiteAdapter, CompletionDetector } from "./types"
+import { DebounceCompletionDetector } from "./types"
+import { TRANSLATED_ATTR, MESSAGE_ID_ATTR } from "./constants"
 
-export class GeminiAdapter implements SiteAdapter {
-  readonly name = "gemini"
+export class NewSiteAdapter implements SiteAdapter {
+  readonly name = "newsite"
 
   isMatch(): boolean {
-    return window.location.hostname.includes("gemini.google.com")
+    return window.location.hostname.includes("newsite.example.com")
   }
 
-  // ... 实现所有方法
+  // ... 实现所有必要方法
 
-  async getResponseMarkdown(element: Element): Promise<string> {
-    // 1. 尝试拦截 Gemini 的复制按钮
-    // 2. 如果没有复制按钮，返回 null（会降级到 htmlToMarkdown）
-    return null
+  getCopyButton(element: Element): Element | null {
+    // 返回复制按钮元素，NativeCopyExtractor 会拦截剪贴板
+    // 如果复制按钮有副作用，不实现此方法即可
+    return element.querySelector('button[aria-label="Copy"]')
+  }
+
+  createCompletionDetector(): CompletionDetector {
+    return new DebounceCompletionDetector()
   }
 }
 ```
@@ -379,29 +472,35 @@ export class GeminiAdapter implements SiteAdapter {
 
 ```typescript
 // src/adapters/index.ts
-import { GeminiAdapter } from "./gemini"
+import { NewSiteAdapter } from "./newsite"
 
-const adapters = [new ChatGPTAdapter(), new GeminiAdapter()]
+const adapters = [new ChatGPTAdapter(), new GeminiAdapter(), new ClaudeAdapter(), new NewSiteAdapter()]
 ```
 
 ### 4.3 关键注意事项
 
-1. **`getResponseMarkdown()` 是最重要的优化点**
+1. **`getCopyButton()` 是最重要的优化点**
    - 优先拦截站点原生复制按钮获取 Markdown
    - 比 Turndown 转换更准确（代码块语言、表格、公式等）
-   - 如果站点没有复制按钮，返回 `null` 即可自动降级
+   - 如果站点复制按钮有副作用，不实现即可自动降级到 HtmlMarkdownExtractor
 
 2. **DOM 选择器需要持续维护**
    - AI Chat 站点 DOM 结构可能频繁变化
-   - 建议使用 `data-*` 属性而非 CSS class 名
+   - 建议使用 `data-*` 属性和 `aria-label` 而非 CSS class 名
+   - 向上遍历查找比硬编码层级数更健壮
 
 3. **流式输出检测**
-   - 需要正确判断 AI 回复何时完成
-   - 在 `CompletionDetector` 中添加站点特定的检测逻辑
+   - 实现 `createCompletionDetector()` 返回站点专用检测器
+   - 如果站点有明确的流式标识（如 Claude 的 `data-is-streaming`），可自定义检测器
+   - 否则使用通用 `DebounceCompletionDetector`
 
 4. **输入框交互**
    - 不同站点使用不同的输入方式（textarea / contenteditable / ProseMirror）
    - `setInputText()` 需要触发正确的框架事件
+
+5. **Theme 管理**
+   - 实现 `observeTheme()` 监听站点主题变化
+   - 通过 MutationObserver 监听 `class` 或 `data-*` 属性变化
 
 ---
 
@@ -419,12 +518,10 @@ string (用户输入)
 
 ```
 Element (DOM)
-  → string (Markdown, 来自复制按钮或 Turndown)
+  → string (Markdown, ExtractorChain 降级提取)
   → Token[] (marked lexer)
   → string[] (可翻译文本节点)
-  → string (拼接 + 分隔符)
-  → string (翻译引擎输出)
-  → string[] (split 还原)
+  → string[] (TranslationManager 逐段翻译)
   → Token[] (写回 token 树)
   → string (重建 Markdown)
   → string (HTML, Marked 渲染)

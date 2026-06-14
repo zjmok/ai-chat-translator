@@ -11,7 +11,7 @@ Claude 使用 React + TipTap ProseMirror 编辑器，DOM 结构相对稳定，�
 详细的 DOM 结构见同目录下的文件：
 
 - `claude-user-input.md` — 输入框 DOM
-- `claude-user-query.md` — 用户消息 DOM
+- `claude-user-query.md` — 用户消息 DOM（暂无，参考 claude-chat.md）
 - `claude-model-reponse.md` — AI 回复 DOM
 
 ## 关键选择器
@@ -19,11 +19,14 @@ Claude 使用 React + TipTap ProseMirror 编辑器，DOM 结构相对稳定，�
 | 方法 | 选择器 | 说明 |
 |------|--------|------|
 | `getInputElement()` | `div[contenteditable="true"][data-testid="chat-input"]` | TipTap ProseMirror 编辑器 |
+| `getSendButton()` | `button[aria-label="Send message"]` | 发送按钮 |
 | `sendMessage()` | `button[aria-label="Send message"]` | 发送按钮 |
 | `getResponseElements()` | `div[data-is-streaming]` | AI 回复容器 |
 | `getResponseText()` | `.font-claude-response` | 响应容器（包含所有内容） |
+| `getCopyButton()` | 向上遍历查找 `div[role="group"][aria-label="Message actions"]` 中的复制按钮 | 拦截剪贴板获取原始 Markdown |
+| `getResponseHTML()` | `.font-claude-response` innerHTML | HTML→Markdown 降级 |
 | 用户消息 | `[data-user-message-bubble]` > `[data-testid="user-message"]` | 用户消息气泡 |
-| 操作按钮 | `div[role="group"][aria-label="Message actions"]` | 复制/重试按钮 |
+| `observeMessages` container | `main` | 消息监听容器 |
 
 ## 实现思路
 
@@ -35,7 +38,17 @@ Claude 使用 TipTap (ProseMirror) 富文本编辑器。
 - **写入**：`execCommand("selectAll")` + `execCommand("insertText")`
 - **发送**：点击 `button[aria-label="Send message"]`
 
-### 2. 消息监听
+### 2. Markdown 提取降级链
+
+Claude 适配器**实现** `getCopyButton()`，ExtractorChain 降级顺序：
+
+1. **NativeCopyExtractor** — 拦截 `clipboard.writeText`，点击复制按钮获取原始 Markdown
+2. **HtmlMarkdownExtractor** — `adapter.getResponseHTML()` → Turndown HTML→Markdown
+3. **PlainTextExtractor** — `adapter.getResponseText()` 纯文本兜底
+
+**复制按钮定位**：从 `data-is-streaming` 元素向上遍历父级，查找 `:scope > div[role="group"][aria-label="Message actions"]`，再在其中查找复制按钮。不硬编码层级数，适配 DOM 结构变化。
+
+### 3. 消息监听
 
 Claude 的 DOM 结构清晰，用户消息和 AI 回复有明确的标识属性：
 
@@ -44,34 +57,28 @@ Claude 的 DOM 结构清晰，用户消息和 AI 回复有明确的标识属性�
 
 不需要像 Gemini 那样延迟插入，因为 Claude 不会在 AI 回复出现时重渲染用户消息。
 
-### 3. Overlay 插入位置
+### 4. Overlay 插入位置
 
 | 角色 | 插入位置 | 说明 |
 |------|----------|------|
 | assistant | `div[role="group"][aria-label="Message actions"]` **之前** | 在内容下方、操作按钮上方 |
 | user | `[data-user-message-bubble]` **之后** | 在用户气泡下方 |
 
-### 4. 获取 Markdown 文本
+**assistant overlay 定位**：从 `data-is-streaming` 元素向上遍历父级，查找 `:scope > div[role="group"][aria-label="Message actions"]`，在其之前插入。不硬编码层级数。
 
-Claude 的 DOM 结构中，`.font-claude-response` 是响应容器，包含所有内容（可能有多个 `.standard-markdown` div、`ul`、`p` 等）。
+### 5. CompletionDetector
 
-**获取策略（优先级从高到低）：**
+Claude 使用通用的 `DebounceCompletionDetector`，无站点专用检测器。
 
-1. **复制按钮**（`getResponseMarkdown`）：拦截 `navigator.clipboard.writeText` 获取原始 Markdown（带 `**`, `-`, `#` 等标记）
-2. **HTML 转换**（`htmlToMarkdown`）：从 `.font-claude-response` 获取 innerHTML，用 Turndown 转换为 Markdown
-3. **纯文本 fallback**（`getResponseText`）：获取 `textContent`（无标记）
+### 6. Theme 管理
 
-**重要**：不能使用 `.standard-markdown` 选择器，因为它只匹配第一个 div，会丢失后续内容。
-
-捕获的 Markdown 用于：
-- 作为翻译输入，通过 `translateMarkdown()` 进行 AST 翻译
-- 翻译后重建的 Markdown 显示在 overlay 的"纯文本"按钮中
+Claude 适配器实现 `observeTheme()` 方法，通过 MutationObserver 监听 `html` 元素的 `data-color-mode` 属性变化来检测主题切换。
 
 ## 注意事项
 
 ### 流式输出检测
 
-`data-is-streaming` 属性在流式输出时为 `"true"`，完成后变为 `"false"`。content.ts 中的 `DebounceDetector` 会处理流式完成的检测，适配器只需在 MutationObserver 中检测到新元素时发出回调。
+`data-is-streaming` 属性在流式输出时为 `"true"`，完成后变为 `"false"`。`DebounceCompletionDetector` 会处理流式完成的检测，适配器只需在 MutationObserver 中检测到新元素时发出回调。
 
 ### 选择器维护
 
@@ -85,12 +92,24 @@ Claude 的 DOM 结构可能随版本更新变化，以下选择器需要持续�
 - `.font-claude-response` — 响应容器（包含所有内容）
 - `div[role="group"][aria-label="Message actions"]` — 操作按钮
 
+**重要**：不能使用 `.standard-markdown` 选择器，因为它只匹配第一个 div，会丢失后续内容。
+
 ### 与 Gemini 适配器的差异
 
 | 方面 | Gemini | Claude |
 |------|--------|--------|
 | 框架 | Angular（频繁重渲染） | React（相对稳定） |
 | 编辑器 | Quill | TipTap ProseMirror |
+| Markdown 提取 | HtmlMarkdownExtractor（不能用复制按钮） | NativeCopyExtractor（拦截 clipboard） |
 | 用户 overlay | 需延迟插入 | 可直接插入 |
-| Markdown 获取 | 不能用复制按钮（toast 干扰） | 可以用复制按钮（拦截 clipboard） |
 | 流式标识 | 无明确属性 | `data-is-streaming` |
+| 主题检测 | `body` class 变化 | `html` data-color-mode 变化 |
+| 复制按钮定位 | 不实现 | 向上遍历查找 actions 容器 |
+
+### SiteAdapter 接口
+
+Claude 适配器实现了 `SiteAdapter` 接口的所有必要方法，以及以下可选方法：
+
+- `insertOverlay()` — 自定义 overlay 插入位置
+- `observeTheme()` — 主题变化监听
+- `getCopyButton()` — 复制按钮定位（用于 NativeCopyExtractor）

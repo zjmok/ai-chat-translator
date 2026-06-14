@@ -26,21 +26,29 @@ src/
 │   ├── manager.ts          # 多 Provider 容错管理
 │   └── index.ts
 ├── adapters/               # 网站适配器层
-│   ├── types.ts            # SiteAdapter 接口定义
+│   ├── types.ts            # SiteAdapter + CompletionDetector 接口定义
+│   ├── constants.ts        # 共享常量 (TRANSLATED_ATTR, MESSAGE_ID_ATTR)
+│   ├── overlay-utils.ts    # Overlay 插入工具函数
 │   ├── chatgpt.ts          # ChatGPT 适配器
 │   ├── gemini.ts           # Gemini 适配器
 │   ├── claude.ts           # Claude 适配器
-│   └── index.ts
+│   └── index.ts            # 适配器注册
+├── translation/            # 翻译管理层
+│   └── manager.ts          # TranslationManager (逐段翻译 + 缓存)
 ├── storage/                # 存储层
-│   ├── cache.ts            # IndexedDB 翻译缓存
+│   ├── cache.ts            # IndexedDB 翻译缓存 (带版本号)
 │   ├── settings.ts         # 用户设置（@plasmohq/storage）
 │   └── index.ts
 └── utils/                  # 工具层
     ├── markdown-ast.ts     # Markdown AST 翻译（核心）
-    ├── dom-walker.ts       # DOM TreeWalker 文本提取
-    ├── completion.ts       # 流式完成检测
+    ├── markdown.ts         # HTML ↔ Markdown 转换 (Marked + Turndown)
+    ├── extractor.ts        # Markdown 提取降级链 (NativeCopy → HTML → PlainText)
+    ├── navigation.ts       # SPA 导航检测 (History API 拦截)
     ├── overlay.ts          # 翻译显示 UI
     ├── overlay.css         # 翻译显示样式
+    ├── lang.ts             # 语言标签 + 检测
+    ├── dom-walker.ts       # DOM TreeWalker 文本提取
+    ├── completion.ts       # 流式完成检测
     └── index.ts            # hashText, chunkText
 ```
 
@@ -50,6 +58,7 @@ src/
 2. **网站适配器模式**：禁止业务逻辑写死网站选择器，统一通过 `SiteAdapter` 接口
 3. **DOM 不可破坏**：禁止 `innerHTML` 覆盖原消息，必须插入翻译层
 4. **增量翻译**：禁止每次扫描整个会话，仅处理新增消息
+5. **逐段翻译**：禁止 `__LF_SEP__` 拼接/拆分，每段独立缓存+翻译
 
 ## 关键接口
 
@@ -75,12 +84,48 @@ interface SiteAdapter {
   sendMessage(): void
   getResponseElements(): Element[]
   getResponseText(element: Element): string
-  getResponseMarkdown?(element: Element): Promise<string>  // 优先：站点原生 Markdown
   isTranslated(element: Element): boolean
   markTranslated(element: Element, id: string): void
   getMessageId(element: Element): string
   observeMessages(callback: (element: Element, role: "user" | "assistant") => void): () => void
   insertOverlay?(element: Element, overlay: HTMLElement, role: "user" | "assistant"): void
+  getTheme?(): "light" | "dark"
+  setTheme?(theme: "light" | "dark"): void
+  createCompletionDetector(): CompletionDetector
+  getSendButton(): Element | null
+  getResponseHTML(element: Element): string
+  getUserMessageElements(): Element[]
+  getCopyButton?(element: Element): Element | null
+  observeTheme?(callback: (theme: "light" | "dark") => void): () => void
+}
+
+interface CompletionDetector {
+  waitForCompletion(element: Element, getContent: () => string): Promise<void>
+}
+```
+
+### MarkdownExtractor (降级链)
+
+```ts
+interface MarkdownExtractor {
+  extract(element: Element): Promise<string | null>
+}
+
+// 降级顺序: NativeCopyExtractor → HtmlMarkdownExtractor → PlainTextExtractor
+// NativeCopy: 拦截站点复制按钮的剪贴板写入，获取原始 Markdown
+// HtmlMarkdown: adapter.getResponseHTML() → Turndown HTML→Markdown
+// PlainText: adapter.getResponseText() 纯文本兜底
+```
+
+### TranslationManager (逐段翻译)
+
+```ts
+class TranslationManager {
+  // 每段独立缓存 + 独立翻译，消除 __LF_SEP__ 拼接/拆分模式
+  translateBatch(texts: string[], source: string, target: string, skipCache?: boolean): Promise<{
+    translations: string[]
+    detectedSourceLang: string
+  }>
 }
 ```
 
@@ -103,25 +148,27 @@ npm run package  # 打包 zip
 | Edge Translator Provider | ✅ 完成 | |
 | AI Provider (OpenAI/Gemini/Ollama) | ✅ 完成 | |
 | 多 Provider 容错 (Manager) | ✅ 完成 | 自动降级 |
-| ChatGPT 适配器 | ✅ 完成 | 输入拦截 + 输出监听 + 原生 Markdown 获取 |
-| Gemini 适配器 | ✅ 完成 | 延迟插入 + Angular 重渲染规避 + htmlToMarkdown |
-| Claude 适配器 | ✅ 完成 | TipTap ProseMirror + htmlToMarkdown |
+| ChatGPT 适配器 | ✅ 完成 | CompletionDetector 下沉 + NativeCopyExtractor |
+| Gemini 适配器 | ✅ 完成 | 延迟插入 + Angular 重渲染规避 + HtmlMarkdown fallback |
+| Claude 适配器 | ✅ 完成 | CompletionDetector 下沉 + NativeCopyExtractor |
 | Markdown AST 翻译 | ✅ 完成 | 替代正则保护方案，精准翻译 |
+| Markdown 提取降级链 | ✅ 完成 | NativeCopy → HtmlMarkdown → PlainText |
+| 逐段翻译 (TranslationManager) | ✅ 完成 | 消除 __LF_SEP__，每段独立缓存 |
 | DOM TreeWalker 文本提取 | ✅ 完成 | 输入框 contenteditable 文本提取 |
-| 流式完成检测 | ✅ 完成 | 防抖 + 状态检测 + 30s 超时 |
-| 翻译缓存 (IndexedDB) | ✅ 完成 | SHA-256 key |
+| 流式完成检测 | ✅ 完成 | CompletionDetector 下沉到各适配器 |
+| SPA 导航检测 | ✅ 完成 | History API 拦截替代 URL 轮询 |
+| 翻译缓存 (IndexedDB) | ✅ 完成 | SHA-256 key + 版本号 |
 | 增量翻译 | ✅ 完成 | messageId + contentHash |
 | 长文本分片 | ✅ 完成 | 按段落/句子切分 |
 | 翻译显示 UI | ✅ 完成 | 语言标签 + 纯文本/Markdown 切换 + 复制/重试 + 失败重试 |
-| 确认框（半自动模式） | ✅ 完成 | 原文纯文本 + 译文编辑 + 重置 |
+| 确认框（半自动模式） | ✅ 完成 | 原文纯文本 + 译文编辑 + 重置 + Enter 快捷键 |
 | Popup 设置页 | ✅ 完成 | 翻译模式/显示模式/Provider/语言方向 |
+| Theme 管理 | ✅ 完成 | 解耦到各适配器 observeTheme() |
 
 ## Phase 2 待实现
 
 | 模块 | 优先级 | 说明 |
 |------|--------|------|
-| Gemini 适配器 | 高 | ✅ 已完成 |
-| Claude 适配器 | 高 | ✅ 已完成 |
 | AI Studio 适配器 | 高 | |
 | 双语模式 | 中 | |
 | 悬停预览 | 中 | |
@@ -132,7 +179,6 @@ npm run package  # 打包 zip
 | 模块 | 优先级 | 说明 |
 |------|--------|------|
 | Native Translator API | 高 | 浏览器本地翻译 |
-| OpenAI / Gemini / Ollama Provider | 中 | |
 | 术语库 (Glossary) | 中 | |
 | AI 翻译增强 | 中 | |
 | 会话导出 / 双语导出 | 低 | |
@@ -151,11 +197,13 @@ npm run package  # 打包 zip
 两条管线共用 `translateMarkdown()` (Markdown AST)，详见 [docs/translation-pipeline.md](docs/translation-pipeline.md)。
 
 ```
-输入: 用户文本 → Markdown AST 翻译 → 写回输入框
-输出: AI 回复 DOM → 获取 Markdown → Markdown AST 翻译 → overlay 显示
+输入: 用户文本 → Markdown AST 翻译 → TranslationManager 逐段翻译 → 写回输入框
+输出: AI 回复 DOM → ExtractorChain 降级提取 Markdown → Markdown AST 翻译 → TranslationManager 逐段翻译 → overlay 显示
 ```
 
-**核心原则**：Markdown ≠ 正则语言，必须走 AST 解析，禁止正则保护/恢复方案。
+**核心原则**：
+- Markdown ≠ 正则语言，必须走 AST 解析，禁止正则保护/恢复方案
+- 禁止 `__LF_SEP__` 拼接/拆分，逐段独立翻译+缓存
 
 ## 注意事项
 
@@ -163,3 +211,4 @@ npm run package  # 打包 zip
 - PowerShell 不支持 `&&`，需用 `;` 或分步执行
 - npm 与 pnpm 的 node_modules 结构不兼容，不要混用
 - `@plasmohq/storage` 用于设置存储，IndexedDB 用于翻译缓存
+- 缓存 key 包含版本号（`CACHE_KEY_VERSION`），升级时 bump 版本号即可自动失效旧缓存

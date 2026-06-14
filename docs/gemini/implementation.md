@@ -19,9 +19,11 @@ Gemini 基于 Angular 框架，DOM 会被频繁重渲染，这是适配器实现
 | 方法 | 选择器 | 说明 |
 |------|--------|------|
 | `getInputElement()` | `rich-textarea .ql-editor[contenteditable]` | Quill 富文本编辑器 |
-| `sendMessage()` | `button.send-button` | 发送按钮 |
+| `getSendButton()` | `[data-test-id="send-button-container"] button` | 发送按钮 |
+| `sendMessage()` | `[data-test-id="send-button-container"] button` | 发送按钮 |
 | `getResponseElements()` | `model-response message-content` | AI 回复内容 |
 | `getResponseText()` | `.markdown.markdown-main-panel` | Markdown 渲染区 |
+| `getCopyButton()` | 不实现 | Gemini 复制按钮会触发 toast 通知 |
 
 ## 实现思路
 
@@ -31,9 +33,18 @@ Gemini 使用 Quill 富文本编辑器，输入框是 `.ql-editor[contenteditabl
 
 - **读取**：遍历 `<p>` 子节点，按行拼接
 - **写入**：`execCommand("selectAll")` + `execCommand("insertText")`
-- **发送**：点击 `button.send-button`
+- **发送**：点击 `[data-test-id="send-button-container"] button`
 
-### 2. Overlay 插入位置（核心难点）
+### 2. Markdown 提取降级链
+
+Gemini 适配器**不实现** `getCopyButton()`，因为复制按钮会触发 toast 通知。
+
+ExtractorChain 降级顺序：
+1. ~~NativeCopyExtractor~~ — 跳过（无 `getCopyButton`）
+2. **HtmlMarkdownExtractor** — `adapter.getResponseHTML()` → Turndown HTML→Markdown
+3. **PlainTextExtractor** — `adapter.getResponseText()` 纯文本兜底
+
+### 3. Overlay 插入位置（核心难点）
 
 Gemini 的 Angular 框架会重渲染 DOM，overlay 插入位置必须满足：
 - 不在 Angular 管理的动态内容区内（会被清除）
@@ -46,7 +57,7 @@ Gemini 的 Angular 框架会重渲染 DOM，overlay 插入位置必须满足：
 | assistant | `.response-container-footer` **之前** | 在内容下方、按钮上方，Angular 不会清除 footer 的前驱兄弟 |
 | user | `.luminous-actions-container` **之前** | 在气泡下方、按钮上方 |
 
-### 3. 用户 Overlay 延迟插入
+### 4. 用户 Overlay 延迟插入
 
 **问题**：用户发送消息后，Angular 会重渲染 `<user-query>` 区域，导致 overlay 被清除。
 
@@ -59,11 +70,19 @@ model-response 出现 → 先翻译缓冲的用户消息，再翻译 AI 回复
 
 此时 DOM 已稳定（Angular 已完成 model-response 渲染），overlay 不会被清除。
 
-### 4. 不使用复制按钮获取 Markdown
+### 5. CompletionDetector
+
+Gemini 使用通用的 `DebounceCompletionDetector`，无站点专用检测器。
+
+### 6. Theme 管理
+
+Gemini 适配器实现 `observeTheme()` 方法，通过 MutationObserver 监听 `body` 的 `class` 变化来检测主题切换。
+
+### 7. 不使用复制按钮获取 Markdown
 
 **问题**：Gemini 的"复制"按钮会触发 toast 通知（"已复制到剪切板"），反复翻译时 toast 不断弹出。
 
-**方案**：不实现 `getResponseMarkdown()`，直接使用 `htmlToMarkdown` fallback。虽然格式精度略低于原生 Markdown，但避免了副作用。
+**方案**：不实现 `getCopyButton()`，ExtractorChain 自动跳过 NativeCopyExtractor，降级到 HtmlMarkdownExtractor。虽然格式精度略低于原生 Markdown，但避免了副作用。
 
 ## 注意事项
 
@@ -98,7 +117,12 @@ Gemini 的 DOM 结构可能随版本更新变化，以下选择器需要持续�
 - `.response-container-footer` — 操作按钮区
 - `.luminous-actions-container` — 用户操作按钮区
 - `.markdown.markdown-main-panel` — Markdown 渲染区
+- `[data-test-id="send-button-container"]` — 发送按钮容器
 
-### SiteAdapter 接口扩展
+### SiteAdapter 接口
 
-Gemini 适配器新增了 `insertOverlay()` 可选方法到 `SiteAdapter` 接口，允许适配器自定义 overlay 插入位置。当适配器不实现此方法时，content.ts 使用默认的 `insertTranslationOverlay()` 行为。
+Gemini 适配器实现了 `SiteAdapter` 接口的所有必要方法，以及以下可选方法：
+
+- `insertOverlay()` — 自定义 overlay 插入位置（Angular 重渲染规避）
+- `observeTheme()` — 主题变化监听
+- `getCopyButton()` — **不实现**（会触发 toast 通知）
