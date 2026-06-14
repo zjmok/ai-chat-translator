@@ -1,0 +1,72 @@
+# Lingua Flow
+
+AI 对话实时翻译助手 — 在 ChatGPT、Gemini、Claude 等 AI 对话网站中，用户全程使用母语。
+
+## 工作原理
+
+```
+用户输入中文 → 自动翻译英文 → 发送给 AI
+AI 返回英文 → 自动翻译中文 → 用户阅读中文
+```
+
+## 功能
+
+- **输入翻译**：自动翻译用户输入后发送给 AI
+- **输出翻译**：AI 回复自动翻译为用户语言显示
+- **流式检测**：智能检测 AI 流式输出完成，避免重复翻译
+- **内容保护**：代码块、数学公式、Markdown 格式不被翻译
+- **翻译缓存**：IndexedDB 缓存，相同内容不重复请求
+- **多引擎容错**：Google Free → Edge 自动降级
+- **长文本分片**：超长内容自动切分翻译后合并
+
+## 支持网站
+
+| 网站 | 状态 |
+|------|------|
+| ChatGPT | ✅ 已支持 |
+| Gemini | 🔜 Phase 2 |
+| Claude | 🔜 Phase 2 |
+| AI Studio | 🔜 Phase 2 |
+
+## 翻译引擎
+
+| 引擎 | 状态 |
+|------|------|
+| Google Free | ✅ 已支持 |
+| Edge Translator | ✅ 已支持 |
+| Native Translator API | 🔜 Phase 3 |
+| OpenAI / Gemini / Ollama | 🔜 Phase 3 |
+
+## 开发
+
+```powershell
+npm install
+npm run dev      # 开发模式（热更新）
+npm run build    # 生产构建
+npm run package  # 打包 zip
+```
+
+构建产物在 `build/chrome-mv3-prod/`，在 Chrome 扩展管理页加载该目录即可。
+
+## 项目结构
+
+```
+src/
+├── content.ts          # Content script 主入口
+├── popup.tsx           # 设置页
+├── providers/          # 翻译引擎（插件化）
+├── adapters/           # 网站适配器
+├── storage/            # 缓存 + 设置
+└── utils/              # 保护器、完成检测、UI
+```
+
+## 架构原则
+
+- **Provider 插件化**：统一 `Translator` 接口，业务代码不直接依赖引擎
+- **网站适配器**：统一 `SiteAdapter` 接口，选择器不写死在业务逻辑中
+- **DOM 不可破坏**：插入翻译层，不覆盖原消息
+- **增量翻译**：仅处理新增消息，不扫描整个会话
+
+## License
+
+ISC
