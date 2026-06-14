@@ -5,7 +5,7 @@ import { ClaudeAdapter } from "./adapters/claude"
 import { TranslatorManager } from "./providers/manager"
 import { DebounceDetector, ChatGPTCompletionDetector, ClaudeCompletionDetector, GeminiCompletionDetector } from "./utils/completion"
 import { translateMarkdown } from "./utils/markdown-ast"
-import { chunkText, hashText } from "./utils"
+import { chunkText } from "./utils"
 import { getCachedTranslation, setCachedTranslation, findOriginalByTranslated } from "./storage/cache"
 import { getSettings, storage, type ThemeMode } from "./storage/settings"
 import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown, markdownToHtml, getLangLabel } from "./utils/overlay"
@@ -78,7 +78,7 @@ function showTranslationConfirmModal(
   translatedText: string,
   sourceLang: string,
   targetLang: string
-): Promise<{ text: string; action: "send" | "edit" } | null> {
+): Promise<{ text: string; action: "send" | "edit" | "send-original" } | null> {
   return new Promise((resolve) => {
     const overlay = document.createElement("div")
     overlay.className = "lf-confirm-modal-overlay"
@@ -102,6 +102,7 @@ function showTranslationConfirmModal(
         <textarea class="lf-confirm-textarea" rows="4"></textarea>
       </div>
       <div class="lf-confirm-footer">
+        <button class="lf-btn lf-btn-send-original">直接发送</button>
         <button class="lf-btn lf-btn-send">发送</button>
         <button class="lf-btn lf-btn-cancel">取消</button>
       </div>
@@ -120,9 +121,10 @@ function showTranslationConfirmModal(
 
     const resetBtn = modal.querySelector(".lf-btn-reset")!
     const sendBtn = modal.querySelector(".lf-btn-send")!
+    const sendOriginalBtn = modal.querySelector(".lf-btn-send-original")!
     const cancelBtn = modal.querySelector(".lf-btn-cancel")!
 
-    const cleanup = (result: { text: string; action: "send" | "edit" } | null) => {
+    const cleanup = (result: { text: string; action: "send" | "edit" | "send-original" } | null) => {
       overlay.remove()
       resolve(result)
     }
@@ -133,6 +135,10 @@ function showTranslationConfirmModal(
 
     sendBtn.addEventListener("click", () => {
       cleanup({ text: textarea.value, action: "send" })
+    })
+
+    sendOriginalBtn.addEventListener("click", () => {
+      cleanup({ text: originalText, action: "send-original" })
     })
 
     cancelBtn.addEventListener("click", () => cleanup(null))
@@ -175,7 +181,7 @@ function detectAdapter(): SiteAdapter | null {
  * Translate user input text using Markdown AST.
  * Only text nodes are translated; code, links, etc. are preserved.
  */
-async function translateInputText(text: string, source: Language, target: Language): Promise<string> {
+async function translateInputText(text: string, source: Language, target: Language): Promise<{ translated: string; cacheKey: string }> {
   if (!translator) throw new Error("Translator not initialized")
 
   console.log("[LF input] translateInputText:", {
@@ -184,6 +190,8 @@ async function translateInputText(text: string, source: Language, target: Langua
     inputLen: text.length,
     inputPreview: text.substring(0, 200),
   })
+
+  let cacheKey = ""
 
   // Same pipeline as output: Markdown AST translate + tokensToMarkdown rebuild
   const translated = await translateMarkdown(text, async (texts) => {
@@ -194,6 +202,7 @@ async function translateInputText(text: string, source: Language, target: Langua
 
     // Translate all text segments, potentially in chunks
     const allText = texts.join("\n\n__LF_SEP__\n\n")
+    cacheKey = allText
     console.log("[LF input] joined text for translation:", {
       len: allText.length,
       preview: allText.substring(0, 200),
@@ -243,14 +252,6 @@ async function translateInputText(text: string, source: Language, target: Langua
         outputPreview: result.translatedText.substring(0, 150),
       })
 
-      await setCachedTranslation({
-        originalText: chunk,
-        translatedText: result.translatedText,
-        sourceLanguage: source,
-        targetLanguage: target,
-        provider: cacheProvider,
-      })
-
       translatedChunks.push(result.translatedText)
     }
 
@@ -269,7 +270,7 @@ async function translateInputText(text: string, source: Language, target: Langua
     outputPreview: translated.substring(0, 200),
   })
 
-  return translated
+  return { translated, cacheKey }
 }
 
 async function handleInputTranslation(inputText: string): Promise<void> {
@@ -292,11 +293,14 @@ async function handleInputTranslation(inputText: string): Promise<void> {
   try {
     lastUserOriginalText = inputText
     let translated: string
+    let cacheKey = ""
     let translationFailed = false
 
     try {
       // Input: auto-detect source → site language
-      translated = await translateInputText(inputText, "auto", settings.siteLanguage)
+      const result = await translateInputText(inputText, "auto", settings.siteLanguage)
+      translated = result.translated
+      cacheKey = result.cacheKey
       console.log("[AI Chat Translator] Translated:", translated.substring(0, 100))
     } catch (translateError) {
       console.error("[AI Chat Translator] Translation failed:", translateError)
@@ -321,10 +325,30 @@ async function handleInputTranslation(inputText: string): Promise<void> {
         setSendButtonLoading(false)
         return
       }
-      // Use edited or original translated text
-      adapter.setInputText(result.text)
+      if (result.action === "send-original") {
+        // Direct send: use original text, skip cache and overlay
+        lastUserOriginalText = ""
+        adapter.setInputText(result.text)
+      } else {
+        // Send translated: cache the translation, show overlay with original
+        await setCachedTranslation({
+          originalText: cacheKey || inputText,
+          translatedText: result.text,
+          sourceLanguage: "auto",
+          targetLanguage: settings.siteLanguage,
+          provider: translator?.getAvailableProviders()[0] ?? "unknown",
+        })
+        adapter.setInputText(result.text)
+      }
     } else {
-      // Auto mode: use translated text directly
+      // Auto mode: use translated text directly, cache before send
+      await setCachedTranslation({
+        originalText: cacheKey || inputText,
+        translatedText: translated,
+        sourceLanguage: "auto",
+        targetLanguage: settings.siteLanguage,
+        provider: translator?.getAvailableProviders()[0] ?? "unknown",
+      })
       adapter.setInputText(translated)
     }
 
@@ -475,18 +499,21 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
 
         detectedSourceLang = result.sourceLanguage
 
-        await setCachedTranslation({
-          originalText: chunk,
-          translatedText: result.translatedText,
-          sourceLanguage: "auto",
-          targetLanguage: settings.nativeLanguage,
-          provider: cacheProvider,
-        })
-
         translatedChunks.push(result.translatedText)
       }
 
       const fullTranslated = translatedChunks.join("\n\n")
+
+      if (!retry) {
+        await setCachedTranslation({
+          originalText: allText,
+          translatedText: fullTranslated,
+          sourceLanguage: "auto",
+          targetLanguage: settings.nativeLanguage,
+          provider: cacheProvider,
+        })
+      }
+
       const split = fullTranslated.split("\n\n__LF_SEP__\n\n")
       console.log("[LF output] step7 - split translated text back:", {
         count: split.length,

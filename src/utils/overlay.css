@@ -513,6 +513,16 @@ html[data-mode="dark"] body,
   background: #3a8eef;
 }
 
+.lf-btn-send-original {
+  background: transparent;
+  border-color: var(--lf-modal-btn-border);
+  color: var(--lf-modal-btn-color);
+}
+
+.lf-btn-send-original:hover {
+  background: var(--lf-modal-btn-hover-bg);
+}
+
 .lf-btn-cancel {
   background: var(--lf-modal-cancel-bg);
   border-color: var(--lf-modal-cancel-border);
