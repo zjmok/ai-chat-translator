@@ -42,4 +42,11 @@ export interface SiteAdapter {
 
   /** Observe new messages and call callback when they appear */
   observeMessages(callback: (element: Element, role: "user" | "assistant") => void): () => void
+
+  /**
+   * Insert a translation overlay for a response element.
+   * Override to customize overlay placement per site.
+   * Default: insert after the target element.
+   */
+  insertOverlay?(element: Element, overlay: HTMLElement, role: "user" | "assistant"): void
 }

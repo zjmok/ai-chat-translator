@@ -24,7 +24,7 @@ AI 返回英文 → 自动翻译中文 → 用户阅读中文
 | 网站 | 状态 |
 |------|------|
 | ChatGPT | ✅ 已支持 |
-| Gemini | 🔜 Phase 2 |
+| Gemini | ✅ 已支持 |
 | Claude | 🔜 Phase 2 |
 | AI Studio | 🔜 Phase 2 |
 

@@ -188,10 +188,17 @@ AI 回复 DOM Element
 │      marked.parse(translatedMarkdown)            │  用于渲染翻译结果
 │                                                  │
 │  6b. 构建 overlay DOM                            │
-│      - 语言标签: EN → 中文                        │
-│      - 翻译内容区 (HTML 渲染)                     │
-│      - 展开原文按钮                               │
-│      - 重试按钮                                   │
+│      输出 (align=left):                          │
+│        - 语言标签: EN → 中文                      │
+│        - SegmentedButton: [纯文本] [Markdown]    │
+│          默认 Markdown，可切换                    │
+│        - 翻译内容区 (HTML 渲染 / 纯文本)          │
+│        - 复制 + 重新翻译按钮                      │
+│      输入 (align=right):                         │
+│        - 语言标签: 中文 → EN (右对齐)             │
+│        - 翻译内容区 (纯文本，无切换)              │
+│      失败:                                       │
+│        - 失败提示 + 重新翻译按钮                  │
 │                                                  │
 │  6c. insertTranslationOverlay(element, overlay)  │  插入到 DOM
 │      不破坏原始消息 DOM                           │
@@ -263,11 +270,11 @@ src/adapters/chatgpt.ts  — ChatGPT 实现
 | `sendMessage()` | ✓ | - | 模拟发送 |
 | `getResponseElements()` | - | ✓ | 获取所有 AI 回复元素 |
 | `getResponseText(el)` | - | ✓ | 获取纯文本（判空/语言检测） |
-| `getResponseMarkdown(el)` | - | ✓ | ★ 获取原始 Markdown（可选，优先） |
+| `getResponseMarkdown?(el)` | - | ✓ | ★ 可选，优先：站点原生 Markdown |
 | `isTranslated(el)` | - | ✓ | 是否已翻译 |
 | `markTranslated(el, id)` | - | ✓ | 标记已翻译 |
 | `getMessageId(el)` | - | ✓ | 消息唯一 ID |
-| `observeMessages(cb)` | - | ✓ | 监听新消息 |
+| `observeMessages(cb, role)` | - | ✓ | 监听新消息（含角色区分） |
 
 **新增站点适配器时**：
 - 必须实现所有非可选方法
@@ -323,11 +330,12 @@ src/utils/overlay.ts
 ```
 src/providers/types.ts   — Translator 接口
 src/providers/manager.ts — 多 Provider 容错管理
-src/providers/google-free.ts
-src/providers/edge.ts
+src/providers/google-free.ts — Google Free 翻译
+src/providers/edge.ts        — Edge Translator
+src/providers/ai.ts          — AI Provider (OpenAI/Gemini/Ollama)
 ```
 
-Manager 自动降级：Google Free → Edge → ...
+Manager 自动降级：Google Free → Edge → AI → ...
 
 ### 3.5 缓存（storage/cache.ts）
 
@@ -421,4 +429,7 @@ Element (DOM)
   → string (重建 Markdown)
   → string (HTML, Marked 渲染)
   → Element (overlay DOM)
+      输出: 语言标签 + SegmentedButton(纯文本/Markdown) + 内容 + 复制/重试
+      输入: 语言标签(右对齐) + 纯文本内容
+      失败: 失败提示 + 重试按钮
 ```

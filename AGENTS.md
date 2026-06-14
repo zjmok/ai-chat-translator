@@ -22,18 +22,21 @@ src/
 │   ├── types.ts            # Translator 接口定义
 │   ├── google-free.ts      # Google Free Provider
 │   ├── edge.ts             # Edge Translator Provider
+│   ├── ai.ts               # AI Provider (OpenAI/Gemini/Ollama)
 │   ├── manager.ts          # 多 Provider 容错管理
 │   └── index.ts
 ├── adapters/               # 网站适配器层
 │   ├── types.ts            # SiteAdapter 接口定义
 │   ├── chatgpt.ts          # ChatGPT 适配器
+│   ├── gemini.ts           # Gemini 适配器
 │   └── index.ts
 ├── storage/                # 存储层
 │   ├── cache.ts            # IndexedDB 翻译缓存
 │   ├── settings.ts         # 用户设置（@plasmohq/storage）
 │   └── index.ts
 └── utils/                  # 工具层
-    ├── protector.ts        # Markdown/代码/公式保护
+    ├── markdown-ast.ts     # Markdown AST 翻译（核心）
+    ├── dom-walker.ts       # DOM TreeWalker 文本提取
     ├── completion.ts       # 流式完成检测
     ├── overlay.ts          # 翻译显示 UI
     ├── overlay.css         # 翻译显示样式
@@ -71,10 +74,12 @@ interface SiteAdapter {
   sendMessage(): void
   getResponseElements(): Element[]
   getResponseText(element: Element): string
+  getResponseMarkdown?(element: Element): Promise<string>  // 优先：站点原生 Markdown
   isTranslated(element: Element): boolean
   markTranslated(element: Element, id: string): void
   getMessageId(element: Element): string
-  observeMessages(callback: (element: Element) => void): () => void
+  observeMessages(callback: (element: Element, role: "user" | "assistant") => void): () => void
+  insertOverlay?(element: Element, overlay: HTMLElement, role: "user" | "assistant"): void
 }
 ```
 
@@ -95,21 +100,25 @@ npm run package  # 打包 zip
 | 项目骨架 (Plasmo + TS + React + MV3) | ✅ 完成 | |
 | Translator 接口 + Google Free Provider | ✅ 完成 | |
 | Edge Translator Provider | ✅ 完成 | |
+| AI Provider (OpenAI/Gemini/Ollama) | ✅ 完成 | |
 | 多 Provider 容错 (Manager) | ✅ 完成 | 自动降级 |
-| ChatGPT 适配器 | ✅ 完成 | 输入拦截 + 输出监听 |
+| ChatGPT 适配器 | ✅ 完成 | 输入拦截 + 输出监听 + 原生 Markdown 获取 |
+| Gemini 适配器 | ✅ 完成 | 延迟插入 + Angular 重渲染规避 + htmlToMarkdown |
+| Markdown AST 翻译 | ✅ 完成 | 替代正则保护方案，精准翻译 |
+| DOM TreeWalker 文本提取 | ✅ 完成 | 输入框 contenteditable 文本提取 |
 | 流式完成检测 | ✅ 完成 | 防抖 + 状态检测 + 30s 超时 |
-| Markdown/代码/公式保护 | ✅ 完成 | |
 | 翻译缓存 (IndexedDB) | ✅ 完成 | SHA-256 key |
 | 增量翻译 | ✅ 完成 | messageId + contentHash |
 | 长文本分片 | ✅ 完成 | 按段落/句子切分 |
-| 翻译显示 UI | ✅ 完成 | 语言标记 + 展开原文 + 失败状态 |
+| 翻译显示 UI | ✅ 完成 | 语言标签 + 纯文本/Markdown 切换 + 复制/重试 + 失败重试 |
+| 确认框（半自动模式） | ✅ 完成 | 原文纯文本 + 译文编辑 + 重置 |
 | Popup 设置页 | ✅ 完成 | 翻译模式/显示模式/Provider/语言方向 |
 
 ## Phase 2 待实现
 
 | 模块 | 优先级 | 说明 |
 |------|--------|------|
-| Gemini 适配器 | 高 | |
+| Gemini 适配器 | 高 | ✅ 已完成 |
 | Claude 适配器 | 高 | |
 | AI Studio 适配器 | 高 | |
 | 双语模式 | 中 | |
@@ -131,7 +140,20 @@ npm run package  # 打包 zip
 - Google Free Provider 依赖非官方 API，可能不稳定
 - Edge Translator API 可能需要认证头
 - ChatGPT DOM 结构可能随版本变化，选择器需持续维护
+- Gemini 使用 Angular，DOM 会被重渲染，overlay 不能插入动态内容区（详见 docs/gemini/）
+- Gemini 不能使用复制按钮获取 Markdown，会触发 toast 通知
 - 虚拟滚动场景下 `data-lf-translated` 标记可能丢失，需结合 contentHash + 缓存判断
+
+## 翻译架构
+
+两条管线共用 `translateMarkdown()` (Markdown AST)，详见 [docs/translation-pipeline.md](docs/translation-pipeline.md)。
+
+```
+输入: 用户文本 → Markdown AST 翻译 → 写回输入框
+输出: AI 回复 DOM → 获取 Markdown → Markdown AST 翻译 → overlay 显示
+```
+
+**核心原则**：Markdown ≠ 正则语言，必须走 AST 解析，禁止正则保护/恢复方案。
 
 ## 注意事项
 

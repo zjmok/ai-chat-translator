@@ -1,5 +1,6 @@
 import type { SiteAdapter } from "./adapters/types"
 import { ChatGPTAdapter } from "./adapters/chatgpt"
+import { GeminiAdapter } from "./adapters/gemini"
 import { TranslatorManager } from "./providers/manager"
 import { DebounceDetector, ChatGPTCompletionDetector } from "./utils/completion"
 import { translateMarkdown } from "./utils/markdown-ast"
@@ -19,9 +20,23 @@ let isTranslatingInput = false
 let isSendingByExtension = false
 let lastUserOriginalText: string = ""
 
-function setSendButtonLoading(loading: boolean): void {
-  const sendButton = document.querySelector('[data-testid="send-button"]') ??
+function getSendButton(): Element | null {
+  // ChatGPT
+  const chatgptBtn = document.querySelector('[data-testid="send-button"]') ??
     document.querySelector('button[aria-label="Send prompt"]')
+  if (chatgptBtn) return chatgptBtn
+
+  // Gemini
+  const geminiBtn = document.querySelector('button.send-button') ??
+    document.querySelector('[data-test-id="send-button-container"] button') ??
+    document.querySelector('.send-button-container button')
+  if (geminiBtn) return geminiBtn
+
+  return null
+}
+
+function setSendButtonLoading(loading: boolean): void {
+  const sendButton = getSendButton()
   if (!sendButton) return
 
   if (loading) {
@@ -34,6 +49,18 @@ function setSendButtonLoading(loading: boolean): void {
     sendButton.removeAttribute("aria-disabled")
     ;(sendButton as HTMLButtonElement).disabled = false
     sendButton.classList.remove("lf-send-loading")
+  }
+}
+
+/**
+ * Insert a translation overlay using the adapter's custom method if available,
+ * otherwise fall back to the default insertTranslationOverlay.
+ */
+function insertOverlay(element: Element, overlay: HTMLElement, role: "user" | "assistant"): void {
+  if (adapter?.insertOverlay) {
+    adapter.insertOverlay(element, overlay, role)
+  } else {
+    insertTranslationOverlay(element, overlay)
   }
 }
 
@@ -116,7 +143,7 @@ function showTranslationConfirmModal(
 }
 
 function detectAdapter(): SiteAdapter | null {
-  const adapters: SiteAdapter[] = [new ChatGPTAdapter()]
+  const adapters: SiteAdapter[] = [new ChatGPTAdapter(), new GeminiAdapter()]
   for (const a of adapters) {
     if (a.isMatch()) return a
   }
@@ -486,7 +513,7 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
       handleOutputTranslation(element, true)
     })
 
-    insertTranslationOverlay(element, overlay)
+    insertOverlay(element, overlay, "assistant")
     adapter.markTranslated(element, messageId)
     console.log("[LF output] overlay inserted successfully")
   } catch (error) {
@@ -500,7 +527,7 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
       originalHTML,
       failed: true,
     })
-    insertTranslationOverlay(element, overlay)
+    insertOverlay(element, overlay, "assistant")
     adapter.markTranslated(element, messageId)
   }
 }
@@ -547,8 +574,7 @@ function hookInputEvents(): void {
 }
 
 function hookSendButton(): void {
-  const sendButton = document.querySelector('[data-testid="send-button"]') ??
-    document.querySelector('button[aria-label="Send prompt"]')
+  const sendButton = getSendButton()
 
   if (!sendButton) {
     setTimeout(hookSendButton, 1000)
@@ -561,8 +587,7 @@ function hookSendButton(): void {
     if (isSendingByExtension) return
 
     const target = e.target as HTMLElement
-    const btn = document.querySelector('[data-testid="send-button"]') ??
-      document.querySelector('button[aria-label="Send prompt"]')
+    const btn = getSendButton()
     if (!btn || (target !== btn && !btn.contains(target))) return
 
     const inputText = adapter!.getInputText()
@@ -609,7 +634,7 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
       align: "right",
     })
 
-    element.after(overlay)
+    insertOverlay(element, overlay, "user")
 
     // Clear after use
     lastUserOriginalText = ""
