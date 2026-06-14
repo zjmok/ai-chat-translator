@@ -196,17 +196,22 @@ function IndexPopup() {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [showAISettings, setShowAISettings] = useState(false)
   const [showThemeMenu, setShowThemeMenu] = useState(false)
+  const [showSettingsMenu, setShowSettingsMenu] = useState(false)
   const themeMenuRef = useRef<HTMLDivElement>(null)
+  const settingsMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     getSettings().then(setSettings)
   }, [])
 
-  // Close theme menu when clicking outside
+  // Close menus when clicking outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
         setShowThemeMenu(false)
+      }
+      if (settingsMenuRef.current && !settingsMenuRef.current.contains(e.target as Node)) {
+        setShowSettingsMenu(false)
       }
     }
     document.addEventListener("mousedown", handleClickOutside)
@@ -249,66 +254,195 @@ function IndexPopup() {
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "#404040" : "#ddd"
   }
 
+  const REPO = "zjmok/AIChatTranslator"
+
   return (
     <div style={{ width: 360, padding: 16, fontFamily: "system-ui, sans-serif", background: getThemeBg(), color: getThemeText() }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>AI Chat Translator</h2>
-        <div ref={themeMenuRef} style={{ position: "relative" }}>
-          <button
-            onClick={() => setShowThemeMenu(!showThemeMenu)}
-            style={{
-              background: "none",
-              border: "none",
-              fontSize: 18,
-              cursor: "pointer",
-              padding: "4px 8px",
-              borderRadius: 4,
-              color: getThemeText(),
-            }}
-            title="切换主题"
-          >
-            {getThemeIcon(settings.theme)}
-          </button>
-          {showThemeMenu && (
-            <div style={{
-              position: "absolute",
-              right: 0,
-              top: "100%",
-              background: getThemeBg(),
-              border: `1px solid ${getThemeBorder()}`,
-              borderRadius: 6,
-              padding: "4px 0",
-              zIndex: 1000,
-              minWidth: 120,
-              boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-            }}>
-              {THEMES.map((t) => (
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          {/* Theme Menu */}
+          <div ref={themeMenuRef} style={{ position: "relative" }}>
+            <button
+              onClick={() => {
+                setShowThemeMenu(!showThemeMenu)
+                setShowSettingsMenu(false)
+              }}
+              style={{
+                background: "none",
+                border: "none",
+                fontSize: 18,
+                cursor: "pointer",
+                padding: "4px 8px",
+                borderRadius: 4,
+                color: getThemeText(),
+              }}
+              title="切换主题"
+            >
+              {getThemeIcon(settings.theme)}
+            </button>
+            {showThemeMenu && (
+              <div style={{
+                position: "absolute",
+                right: 0,
+                top: "100%",
+                background: getThemeBg(),
+                border: `1px solid ${getThemeBorder()}`,
+                borderRadius: 6,
+                padding: "4px 0",
+                zIndex: 1001,
+                minWidth: 120,
+                boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+              }}>
+                {THEMES.map((t) => (
+                  <button
+                    key={t.value}
+                    onClick={() => {
+                      update({ theme: t.value as ThemeMode })
+                      setShowThemeMenu(false)
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      width: "100%",
+                      padding: "8px 12px",
+                      border: "none",
+                      background: settings.theme === t.value ? (getThemeBorder()) : "none",
+                      color: getThemeText(),
+                      cursor: "pointer",
+                      fontSize: 13,
+                      textAlign: "left",
+                    }}
+                  >
+                    <span>{getThemeIcon(t.value as ThemeMode)}</span>
+                    <span>{t.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Settings Menu */}
+          <div ref={settingsMenuRef} style={{ position: "relative" }}>
+            <button
+              onClick={() => {
+                setShowSettingsMenu(!showSettingsMenu)
+                setShowThemeMenu(false)
+              }}
+              style={{
+                background: "none",
+                border: "none",
+                fontSize: 18,
+                cursor: "pointer",
+                padding: "4px 8px",
+                borderRadius: 4,
+                color: getThemeText(),
+              }}
+              title="设置"
+            >
+              ⚙
+            </button>
+            {showSettingsMenu && (
+              <div style={{
+                position: "absolute",
+                right: 0,
+                top: "100%",
+                background: getThemeBg(),
+                border: `1px solid ${getThemeBorder()}`,
+                borderRadius: 6,
+                padding: "4px 0",
+                zIndex: 1001,
+                minWidth: 140,
+                boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+              }}>
                 <button
-                  key={t.value}
-                  onClick={() => {
-                    update({ theme: t.value as ThemeMode })
-                    setShowThemeMenu(false)
+                  onClick={async () => {
+                    if (confirm("确定要清除所有翻译缓存吗？")) {
+                      const { clearCache } = await import("./storage/cache")
+                      await clearCache()
+                      alert("缓存已清除")
+                    }
+                    setShowSettingsMenu(false)
                   }}
                   style={{
                     display: "flex",
                     alignItems: "center",
-                    gap: 8,
                     width: "100%",
                     padding: "8px 12px",
                     border: "none",
-                    background: settings.theme === t.value ? (getThemeBorder()) : "none",
+                    background: "none",
                     color: getThemeText(),
                     cursor: "pointer",
                     fontSize: 13,
                     textAlign: "left",
                   }}
                 >
-                  <span>{getThemeIcon(t.value as ThemeMode)}</span>
-                  <span>{t.label}</span>
+                  清除缓存
                 </button>
-              ))}
-            </div>
-          )}
+                <button
+                  onClick={() => {
+                    window.open(`https://github.com/${REPO}/issues`, "_blank")
+                    setShowSettingsMenu(false)
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    width: "100%",
+                    padding: "8px 12px",
+                    border: "none",
+                    background: "none",
+                    color: getThemeText(),
+                    cursor: "pointer",
+                    fontSize: 13,
+                    textAlign: "left",
+                  }}
+                >
+                  反馈问题
+                </button>
+                <button
+                  onClick={() => {
+                    window.open(`https://github.com/${REPO}`, "_blank")
+                    setShowSettingsMenu(false)
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    width: "100%",
+                    padding: "8px 12px",
+                    border: "none",
+                    background: "none",
+                    color: getThemeText(),
+                    cursor: "pointer",
+                    fontSize: 13,
+                    textAlign: "left",
+                  }}
+                >
+                  源码仓库
+                </button>
+                <button
+                  onClick={() => {
+                    window.open(`https://github.com/${REPO}/releases`, "_blank")
+                    setShowSettingsMenu(false)
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    width: "100%",
+                    padding: "8px 12px",
+                    border: "none",
+                    background: "none",
+                    color: getThemeText(),
+                    cursor: "pointer",
+                    fontSize: 13,
+                    textAlign: "left",
+                  }}
+                >
+                  检查更新
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -402,6 +536,11 @@ function IndexPopup() {
           />
           翻译语言变体 (例: 简 ⇄ 繁)
         </label>
+      </div>
+
+      <div style={{ borderTop: `1px solid ${getThemeBorder()}`, paddingTop: 12, marginTop: 16, fontSize: 11, color: "#888", lineHeight: 1.5 }}>
+        <div>v0.0.1 · AGPL-3.0</div>
+        <div style={{ marginTop: 4 }}>翻译结果由第三方引擎提供，仅供参考</div>
       </div>
 
       {showAISettings && <AISettingsModal onClose={() => setShowAISettings(false)} />}
