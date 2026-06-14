@@ -1,7 +1,7 @@
 import { Storage } from "@plasmohq/storage"
 import type { Language } from "../providers/types"
 
-const storage = new Storage()
+export const storage = new Storage()
 
 export type TranslationMode = "auto" | "semi-auto" | "off"
 

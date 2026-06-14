@@ -4,7 +4,7 @@ import { TranslatorManager } from "./providers/manager"
 import { DebounceDetector, ChatGPTCompletionDetector } from "./utils/completion"
 import { protectText, restoreText, normalizeMarkdown, denormalizeMarkdown, chunkText } from "./utils"
 import { getCachedTranslation, setCachedTranslation } from "./storage/cache"
-import { getSettings } from "./storage/settings"
+import { getSettings, storage } from "./storage/settings"
 import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown, getLangLabel } from "./utils/overlay"
 import type { Language } from "./providers/types"
 import { normalizeLanguage, getLanguageGroup } from "./providers/types"
@@ -480,6 +480,25 @@ async function init(): Promise<void> {
   }
 
   console.log(`[AI Chat Translator] Initialized for ${adapter.name}`)
+
+  // Watch for provider/failback changes from popup
+  storage.watch({
+    "app-settings": (change) => {
+      const oldVal = { provider: "", fallbackEnabled: true, ...change.oldValue }
+      const newVal = { provider: "", fallbackEnabled: true, ...change.newValue }
+      if (newVal.provider !== oldVal.provider || newVal.fallbackEnabled !== oldVal.fallbackEnabled) {
+        console.log("[AI Chat Translator] Provider settings changed, re-creating translator")
+        const allProviders = ["edge", "google-free", "ai"]
+        const primaryProvider = newVal.provider
+        const fallbackProviders = allProviders.filter((p) => p !== primaryProvider)
+        translator = new TranslatorManager({
+          providers: [primaryProvider, ...fallbackProviders],
+          fallbackEnabled: newVal.fallbackEnabled,
+        })
+        console.log(`[AI Chat Translator] Translator re-created with provider: ${primaryProvider}`)
+      }
+    }
+  })
 
   const startHooks = () => {
     hookInputEvents()
