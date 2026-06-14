@@ -37,6 +37,7 @@ export interface AppSettings {
   translateVariants: boolean
   theme: ThemeMode
   takeOverSiteTheme: boolean
+  playgroundEnabled: boolean
 }
 
 const SETTINGS_KEY = "app-settings"
@@ -56,6 +57,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   translateVariants: false,
   theme: "system",
   takeOverSiteTheme: true,
+  playgroundEnabled: false,
 }
 
 const DEFAULT_AI_SETTINGS: AIProviderSettings = {

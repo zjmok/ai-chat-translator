@@ -1,0 +1,243 @@
+/* Translation Playground Styles */
+
+:root {
+  --lf-pg-shadow: rgba(0, 0, 0, 0.15);
+  --lf-pg-shadow-hover: rgba(0, 0, 0, 0.25);
+}
+
+.lf-dark {
+  --lf-pg-shadow: rgba(0, 0, 0, 0.4);
+  --lf-pg-shadow-hover: rgba(0, 0, 0, 0.5);
+}
+
+.lf-pg-root {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--lf-modal-text-color, #333);
+}
+
+/* Floating Action Button */
+.lf-pg-fab {
+  position: fixed;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--lf-modal-bg, #fff);
+  border: 1px solid var(--lf-modal-border, #e5e5e5);
+  box-shadow: 0 2px 12px var(--lf-pg-shadow, rgba(0, 0, 0, 0.15));
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--lf-modal-text-color, #333);
+  z-index: 99998;
+  user-select: none;
+  transition: box-shadow 0.2s, transform 0.15s;
+}
+
+.lf-pg-fab:hover {
+  box-shadow: 0 4px 16px var(--lf-pg-shadow-hover, rgba(0, 0, 0, 0.25));
+  transform: scale(1.08);
+}
+
+.lf-pg-fab-active {
+  box-shadow: 0 4px 16px rgba(74, 158, 255, 0.4);
+  border-color: #4a9eff;
+}
+
+/* Panel */
+.lf-pg-panel {
+  position: fixed;
+  bottom: 80px;
+  right: 24px;
+  width: 380px;
+  background: var(--lf-modal-bg, #fff);
+  border: 1px solid var(--lf-modal-border, #e5e5e5);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px var(--lf-pg-shadow, rgba(0, 0, 0, 0.2));
+  z-index: 99998;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Header */
+.lf-pg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--lf-modal-border, #e5e5e5);
+  background: var(--lf-modal-header-bg, #fafafa);
+  flex-shrink: 0;
+}
+
+.lf-pg-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lf-modal-title-color, #333);
+}
+
+.lf-pg-close {
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: var(--lf-modal-label-color, #888);
+  font-size: 16px;
+  cursor: pointer;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s;
+}
+
+.lf-pg-close:hover {
+  background: var(--lf-modal-btn-hover-bg, #f5f5f5);
+  color: var(--lf-modal-text-color, #333);
+}
+
+/* Body */
+.lf-pg-body {
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Language Select (in actions row) */
+.lf-pg-lang-select {
+  padding: 6px 24px 6px 8px;
+  border: 1px solid var(--lf-modal-border, #e5e5e5);
+  border-radius: 6px;
+  background: var(--lf-modal-text-bg, #f5f5f5);
+  color: var(--lf-modal-text-color, #333);
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' fill='none' stroke='%23666' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  background-size: 12px;
+}
+
+.lf-pg-lang-select:focus {
+  border-color: #4a9eff;
+}
+
+/* Textarea */
+.lf-pg-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.lf-pg-textarea {
+  width: 100%;
+  height: 120px;
+  padding: 10px 12px;
+  border: 1px solid var(--lf-modal-border, #e5e5e5);
+  border-radius: 6px;
+  background: var(--lf-modal-text-bg, #f5f5f5);
+  color: var(--lf-modal-text-color, #333);
+  font-size: 13px;
+  line-height: 1.5;
+  font-family: inherit;
+  resize: none;
+  outline: none;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.lf-pg-textarea:focus {
+  border-color: #4a9eff;
+}
+
+.lf-pg-textarea::placeholder {
+  color: var(--lf-modal-label-color, #888);
+}
+
+/* Translate Button */
+.lf-pg-translate-btn {
+  width: 100%;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  background: #4a9eff;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.lf-pg-translate-btn:hover {
+  background: #3a8eef;
+}
+
+.lf-pg-translate-btn-loading {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+/* Result */
+.lf-pg-result-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.lf-pg-result {
+  width: 100%;
+  height: 120px;
+  padding: 10px 12px;
+  background: var(--lf-modal-text-bg, #f5f5f5);
+  border: 1px solid var(--lf-modal-border, #e5e5e5);
+  border-radius: 6px;
+  color: var(--lf-modal-text-color, #333);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.lf-pg-result:empty::before {
+  content: "Translation result...";
+  color: var(--lf-modal-label-color, #888);
+}
+
+/* Action Buttons */
+.lf-pg-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lf-pg-actions-right {
+  display: flex;
+  gap: 8px;
+}
+
+.lf-pg-action-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--lf-modal-btn-border, #ddd);
+  border-radius: 6px;
+  background: var(--lf-modal-btn-bg, #fff);
+  color: var(--lf-modal-btn-color, #333);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.lf-pg-action-btn:hover {
+  background: var(--lf-modal-btn-hover-bg, #f5f5f5);
+}

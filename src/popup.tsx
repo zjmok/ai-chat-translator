@@ -893,7 +893,25 @@ function IndexPopup() {
         </label>
       </div>
 
-      <div style={{ borderTop: `1px solid ${getThemeBorder()}`, paddingTop: 12, marginTop: 16, fontSize: 11, color: "#888", lineHeight: 1.5 }}>
+      <div style={{ borderTop: `1px solid ${getThemeBorder()}`, margin: "12px 0" }} />
+
+      <div style={{ marginBottom: 12 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+          <input
+            type="checkbox"
+            checked={settings.playgroundEnabled}
+            onChange={(e) => update({ playgroundEnabled: e.target.checked })}
+          />
+          Translation Playground
+        </label>
+        <div style={{ fontSize: 11, color: "#888", marginTop: 2, marginLeft: 22 }}>
+          在任意网页显示翻译悬浮按钮
+        </div>
+      </div>
+
+      <div style={{ borderTop: `1px solid ${getThemeBorder()}`, margin: "12px 0" }} />
+
+      <div style={{ fontSize: 11, color: "#888", lineHeight: 1.5 }}>
         <div>v0.0.1 · AGPL-3.0</div>
         <div style={{ marginTop: 4 }}>翻译结果由第三方引擎提供，仅供参考</div>
       </div>

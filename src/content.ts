@@ -15,6 +15,7 @@ import { onUrlChange } from "./utils/navigation"
 import { ExtractorChain, HtmlMarkdownExtractor, PlainTextExtractor } from "./utils/extractor"
 import { MESSAGE_ID_ATTR } from "./adapters/constants"
 import { TranslationManager } from "./translation/manager"
+import { Playground } from "./playground"
 import "./utils/overlay.css"
 
 let adapter: SiteAdapter | null = null
@@ -637,15 +638,9 @@ function applyTheme(themeMode: ThemeMode, takeOverSiteTheme: boolean = true): vo
 }
 
 async function init(): Promise<void> {
-  adapter = detectAdapter()
-  if (!adapter) {
-    console.log("[LF] init: no-adapter-match")
-    return
-  }
-
-  console.log("[LF] init: adapter=%s", adapter.name)
-
   const settings = await getSettings()
+
+  // Initialize TranslationManager (shared by main flow and Playground)
   const allProviders = ["edge", "google-free", "ai", "universal-http"]
   const primaryProvider = settings.provider
   const fallbackProviders = allProviders.filter((p) => p !== primaryProvider)
@@ -655,6 +650,21 @@ async function init(): Promise<void> {
   })
   translationManager = new TranslationManager(translator)
   console.log("[LF] init: provider=%s fallback=%s", primaryProvider, settings.fallbackEnabled)
+
+  // Initialize Playground (works on all pages)
+  if (Playground.isPageAllowed()) {
+    const playground = Playground.getInstance()
+    playground.setTranslationManager(translationManager)
+    playground.init()
+  }
+
+  adapter = detectAdapter()
+  if (!adapter) {
+    console.log("[LF] init: no-adapter-match")
+    return
+  }
+
+  console.log("[LF] init: adapter=%s", adapter.name)
 
   completionDetector = adapter.createCompletionDetector()
   applyTheme(settings.theme, settings.takeOverSiteTheme)
@@ -674,6 +684,7 @@ async function init(): Promise<void> {
           fallbackEnabled: newVal.fallbackEnabled,
         })
         translationManager = new TranslationManager(translator)
+        Playground.getInstance().setTranslationManager(translationManager)
       }
 
       if (newVal.theme !== oldVal.theme || newVal.takeOverSiteTheme !== oldVal.takeOverSiteTheme) {

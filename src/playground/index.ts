@@ -1,0 +1,379 @@
+import type { Language } from "../providers/types"
+import type { TranslationManager } from "../translation/manager"
+import { getLangLabel } from "../utils/lang"
+import { getSettings, storage, type ThemeMode } from "../storage/settings"
+import { translateMarkdown } from "../utils/markdown-ast"
+import "./playground.css"
+
+const SUPPORTED_LANGUAGES: Language[] = ["auto", "zh", "zh-hant", "yue", "en", "ja", "ko", "de", "fr", "es", "ru", "pt"]
+
+const EXCLUDED_PROTOCOLS = ["chrome:", "edge:", "about:", "chrome-extension:"]
+
+interface PlaygroundState {
+  isOpen: boolean
+  sourceLang: Language
+  targetLang: Language
+  sourceText: string
+  translatedText: string
+  translating: boolean
+}
+
+let playgroundInstance: Playground | null = null
+
+export class Playground {
+  private state: PlaygroundState
+  private container: HTMLElement | null = null
+  private floatingBtn: HTMLElement | null = null
+  private panel: HTMLElement | null = null
+  private translationManager: TranslationManager | null = null
+
+  // Drag state
+  private dragOffset = { x: 0, y: 0 }
+  private isDragging = false
+  private dragStarted = false
+  private dragStartPos = { x: 0, y: 0 }
+  private boundOnDragMove: (e: MouseEvent) => void
+  private boundOnDragEnd: () => void
+  private boundOnKeyDown: (e: KeyboardEvent) => void
+  private systemThemeMediaQuery: MediaQueryList | null = null
+  private systemThemeHandler: ((e: MediaQueryListEvent) => void) | null = null
+
+  private constructor() {
+    this.state = {
+      isOpen: false,
+      sourceLang: "auto",
+      targetLang: "en",
+      sourceText: "",
+      translatedText: "",
+      translating: false,
+    }
+    this.boundOnDragMove = this.onDragMove.bind(this)
+    this.boundOnDragEnd = this.onDragEnd.bind(this)
+    this.boundOnKeyDown = this.onKeyDown.bind(this)
+  }
+
+  static getInstance(): Playground {
+    if (!playgroundInstance) {
+      playgroundInstance = new Playground()
+    }
+    return playgroundInstance
+  }
+
+  static isPageAllowed(): boolean {
+    return !EXCLUDED_PROTOCOLS.some((p) => location.protocol.startsWith(p))
+  }
+
+  setTranslationManager(tm: TranslationManager): void {
+    this.translationManager = tm
+  }
+
+  async init(): Promise<void> {
+    const settings = await getSettings()
+    this.state.sourceLang = "auto"
+    this.state.targetLang = settings.siteLanguage
+
+    if (!settings.playgroundEnabled) {
+      // Still watch for setting changes so we can show/hide dynamically
+      this.watchSettings()
+      return
+    }
+
+    this.render()
+    this.applyTheme(settings.theme)
+    this.watchSettings()
+  }
+
+  private watchSettings(): void {
+    storage.watch({
+      "app-settings": (change) => {
+        const newVal = change.newValue as { theme?: ThemeMode; playgroundEnabled?: boolean } | undefined
+        if (newVal?.theme) {
+          this.applyTheme(newVal.theme)
+        }
+        if (newVal?.playgroundEnabled !== undefined) {
+          this.setEnabled(newVal.playgroundEnabled)
+        }
+      }
+    })
+  }
+
+  private setEnabled(enabled: boolean): void {
+    if (enabled && !this.container) {
+      this.render()
+      const applyCurrentTheme = async () => {
+        const settings = await getSettings()
+        this.applyTheme(settings.theme)
+      }
+      applyCurrentTheme()
+    } else if (!enabled && this.container) {
+      document.removeEventListener("keydown", this.boundOnKeyDown)
+      this.container.remove()
+      this.container = null
+      this.floatingBtn = null
+      this.panel = null
+      this.state.isOpen = false
+    }
+  }
+
+  private applyTheme(themeMode: ThemeMode): void {
+    // Clean up previous system theme listener
+    if (this.systemThemeMediaQuery && this.systemThemeHandler) {
+      this.systemThemeMediaQuery.removeEventListener("change", this.systemThemeHandler)
+      this.systemThemeMediaQuery = null
+      this.systemThemeHandler = null
+    }
+
+    const theme = themeMode === "system"
+      ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+      : themeMode
+
+    document.documentElement.classList.toggle("lf-dark", theme === "dark")
+
+    if (themeMode === "system") {
+      this.systemThemeMediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
+      this.systemThemeHandler = (e) => {
+        document.documentElement.classList.toggle("lf-dark", e.matches)
+      }
+      this.systemThemeMediaQuery.addEventListener("change", this.systemThemeHandler)
+    }
+  }
+
+  private render(): void {
+    if (this.container) return
+
+    this.container = document.createElement("div")
+    this.container.className = "lf-pg-root"
+
+    this.renderFloatingButton()
+    this.renderPanel()
+
+    document.body.appendChild(this.container)
+    document.addEventListener("keydown", this.boundOnKeyDown)
+  }
+
+  private renderFloatingButton(): void {
+    this.floatingBtn = document.createElement("div")
+    this.floatingBtn.className = "lf-pg-fab"
+    this.floatingBtn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`
+    this.floatingBtn.title = "Translation Playground"
+
+    // Position: bottom-right, 24px from edges
+    this.floatingBtn.style.right = "24px"
+    this.floatingBtn.style.bottom = "24px"
+
+    // Drag support
+    this.floatingBtn.addEventListener("mousedown", (e) => this.onDragStart(e))
+
+    // Click to toggle panel
+    this.floatingBtn.addEventListener("click", (e) => {
+      if (!this.dragStarted) {
+        this.togglePanel()
+      }
+    })
+
+    this.container!.appendChild(this.floatingBtn)
+  }
+
+  private onDragStart(e: MouseEvent): void {
+    if (!this.floatingBtn) return
+    this.isDragging = false
+    this.dragStarted = false
+    this.dragStartPos = { x: e.clientX, y: e.clientY }
+    const rect = this.floatingBtn.getBoundingClientRect()
+    this.dragOffset = {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    }
+    document.addEventListener("mousemove", this.boundOnDragMove)
+    document.addEventListener("mouseup", this.boundOnDragEnd)
+    e.preventDefault()
+  }
+
+  private onDragMove(e: MouseEvent): void {
+    if (!this.floatingBtn) return
+    const dx = Math.abs(e.clientX - this.dragStartPos.x)
+    const dy = Math.abs(e.clientY - this.dragStartPos.y)
+    if (!this.isDragging) {
+      if (dx < 5 && dy < 5) return
+      this.isDragging = true
+      this.dragStarted = true
+    }
+
+    const x = e.clientX - this.dragOffset.x
+    const y = e.clientY - this.dragOffset.y
+
+    this.floatingBtn.style.left = x + "px"
+    this.floatingBtn.style.top = y + "px"
+    this.floatingBtn.style.right = "auto"
+    this.floatingBtn.style.bottom = "auto"
+  }
+
+  private onDragEnd(): void {
+    this.isDragging = false
+    document.removeEventListener("mousemove", this.boundOnDragMove)
+    document.removeEventListener("mouseup", this.boundOnDragEnd)
+    // Reset dragStarted after click event fires
+    setTimeout(() => { this.dragStarted = false }, 0)
+  }
+
+  private togglePanel(): void {
+    this.state.isOpen = !this.state.isOpen
+    if (this.panel) {
+      this.panel.style.display = this.state.isOpen ? "flex" : "none"
+    }
+    if (this.floatingBtn) {
+      this.floatingBtn.classList.toggle("lf-pg-fab-active", this.state.isOpen)
+    }
+  }
+
+  private onKeyDown(e: KeyboardEvent): void {
+    if (e.key === "Escape" && this.state.isOpen) {
+      this.togglePanel()
+    }
+  }
+
+  private renderPanel(): void {
+    this.panel = document.createElement("div")
+    this.panel.className = "lf-pg-panel"
+    this.panel.style.display = "none"
+
+    this.panel.innerHTML = `
+      <div class="lf-pg-header">
+        <span class="lf-pg-title">Translation Playground</span>
+        <button class="lf-pg-close" title="Close">✕</button>
+      </div>
+      <div class="lf-pg-body">
+        <div class="lf-pg-section">
+          <textarea class="lf-pg-textarea lf-pg-source" placeholder="Enter text to translate..."></textarea>
+        </div>
+        <button class="lf-pg-translate-btn">Translate</button>
+        <div class="lf-pg-section lf-pg-result-section">
+          <div class="lf-pg-result lf-pg-result-text"></div>
+        </div>
+        <div class="lf-pg-actions">
+          <select class="lf-pg-lang-select lf-pg-target-lang"></select>
+          <div class="lf-pg-actions-right">
+            <button class="lf-pg-action-btn lf-pg-copy-btn" title="Copy translation">Copy</button>
+            <button class="lf-pg-action-btn lf-pg-clear-btn" title="Clear all">Clear</button>
+          </div>
+        </div>
+      </div>
+    `
+
+    // Populate target language select
+    const targetSelect = this.panel.querySelector(".lf-pg-target-lang") as HTMLSelectElement
+
+    for (const lang of SUPPORTED_LANGUAGES) {
+      if (lang === "auto") continue
+      const label = getLangLabel(lang)
+      targetSelect.add(new Option(label, lang))
+    }
+    targetSelect.value = this.state.targetLang
+
+    // Event listeners
+    this.panel.querySelector(".lf-pg-close")!.addEventListener("click", () => this.togglePanel())
+    this.panel.querySelector(".lf-pg-translate-btn")!.addEventListener("click", () => this.translate())
+    this.panel.querySelector(".lf-pg-copy-btn")!.addEventListener("click", () => this.copyResult())
+    this.panel.querySelector(".lf-pg-clear-btn")!.addEventListener("click", () => this.clear())
+
+    targetSelect.addEventListener("change", () => {
+      this.state.targetLang = targetSelect.value as Language
+    })
+
+    const sourceTextarea = this.panel.querySelector(".lf-pg-source") as HTMLTextAreaElement
+    sourceTextarea.addEventListener("input", () => {
+      this.state.sourceText = sourceTextarea.value
+    })
+
+    // Ctrl+Enter to translate
+    sourceTextarea.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault()
+        this.translate()
+      }
+    })
+
+    this.container!.appendChild(this.panel)
+  }
+
+  private async translate(): Promise<void> {
+    if (this.state.translating) return
+    const text = this.state.sourceText.trim()
+    if (!text) return
+
+    if (!this.translationManager) {
+      this.state.translatedText = "Error: Translation engine not initialized"
+      this.updateResult()
+      return
+    }
+
+    this.state.translating = true
+    this.updateTranslatingState()
+
+    try {
+      const target = this.state.targetLang
+      const translated = await translateMarkdown(text, async (texts) => {
+        const { translations } = await this.translationManager!.translateBatch(texts, target)
+        return translations
+      })
+
+      this.state.translatedText = translated
+      this.updateResult()
+    } catch (err) {
+      console.log("[LF] playground-translate-error: %s", err)
+      this.state.translatedText = `Translation failed: ${err}`
+      this.updateResult()
+    } finally {
+      this.state.translating = false
+      this.updateTranslatingState()
+    }
+  }
+
+  private updateResult(): void {
+    if (!this.panel) return
+    const resultDiv = this.panel.querySelector(".lf-pg-result-text") as HTMLDivElement
+    resultDiv.textContent = this.state.translatedText
+  }
+
+  private updateTranslatingState(): void {
+    if (!this.panel) return
+    const btn = this.panel.querySelector(".lf-pg-translate-btn") as HTMLButtonElement
+    btn.disabled = this.state.translating
+    btn.textContent = this.state.translating ? "Translating..." : "Translate"
+    btn.classList.toggle("lf-pg-translate-btn-loading", this.state.translating)
+  }
+
+  private async copyResult(): Promise<void> {
+    if (!this.state.translatedText) return
+    try {
+      await navigator.clipboard.writeText(this.state.translatedText)
+      const btn = this.panel!.querySelector(".lf-pg-copy-btn") as HTMLButtonElement
+      const original = btn.textContent
+      btn.textContent = "Copied!"
+      setTimeout(() => { btn.textContent = original }, 1500)
+    } catch {
+      console.log("[LF] playground-copy-failed")
+    }
+  }
+
+  private clear(): void {
+    this.state.sourceText = ""
+    this.state.translatedText = ""
+    if (!this.panel) return
+    const sourceTextarea = this.panel.querySelector(".lf-pg-source") as HTMLTextAreaElement
+    const resultDiv = this.panel.querySelector(".lf-pg-result-text") as HTMLDivElement
+    sourceTextarea.value = ""
+    resultDiv.textContent = ""
+  }
+
+  /** Fill source text from external (e.g. selected text) */
+  setSourceText(text: string): void {
+    this.state.sourceText = text
+    if (!this.panel) return
+    const sourceTextarea = this.panel.querySelector(".lf-pg-source") as HTMLTextAreaElement
+    sourceTextarea.value = text
+    if (!this.state.isOpen) {
+      this.togglePanel()
+    }
+  }
+}
