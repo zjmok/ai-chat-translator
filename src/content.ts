@@ -670,7 +670,7 @@ async function init(): Promise<void> {
   }
 
   const settings = await getSettings()
-  const allProviders = ["edge", "google-free", "ai"]
+  const allProviders = ["edge", "google-free", "ai", "universal-http"]
   const primaryProvider = settings.provider
   const fallbackProviders = allProviders.filter((p) => p !== primaryProvider)
   translator = new TranslatorManager({
@@ -695,7 +695,7 @@ async function init(): Promise<void> {
       // Provider changes
       if (newVal.provider !== oldVal.provider || newVal.fallbackEnabled !== oldVal.fallbackEnabled) {
         console.log("[AI Chat Translator] Provider settings changed, re-creating translator")
-        const allProviders = ["edge", "google-free", "ai"]
+        const allProviders = ["edge", "google-free", "ai", "universal-http"]
         const primaryProvider = newVal.provider
         const fallbackProviders = allProviders.filter((p) => p !== primaryProvider)
         translator = new TranslatorManager({

@@ -1,5 +1,5 @@
 import type { Translator, TranslateRequest, TranslateResult, Language } from "./types"
-import { getAIProviderSettings, type AIProviderSettings } from "../storage/settings"
+import { getAIProviderSettings, type AIProviderSettings, DEFAULT_AI_PROMPT_TEMPLATE } from "../storage/settings"
 
 const LANGUAGE_NAMES: Record<string, string> = {
   zh: "Simplified Chinese",
@@ -24,6 +24,18 @@ function getApiBase(url: string): string {
   return base
 }
 
+function buildPrompt(template: string, text: string, sourceLanguage: Language, targetLanguage: Language): string {
+  const targetLang = LANGUAGE_NAMES[targetLanguage] || targetLanguage
+  const sourceLang = LANGUAGE_NAMES[sourceLanguage] || sourceLanguage
+  const sourceHint = sourceLanguage !== "auto" ? ` from ${sourceLang}` : ""
+
+  return template
+    .replace(/\{\{text\}\}/g, text)
+    .replace(/\{\{targetLang\}\}/g, targetLang)
+    .replace(/\{\{sourceLang\}\}/g, sourceLang)
+    .replace(/\{\{sourceHint\}\}/g, sourceHint)
+}
+
 export class AITranslator implements Translator {
   readonly name = "ai"
 
@@ -40,11 +52,8 @@ export class AITranslator implements Translator {
       throw new Error("AI provider not configured. Please set Base URL, API Key, and Model.")
     }
 
-    const targetLang = LANGUAGE_NAMES[targetLanguage] || targetLanguage
-    const sourceLang = LANGUAGE_NAMES[sourceLanguage] || sourceLanguage
-    const sourceHint = sourceLanguage !== "auto" ? ` from ${sourceLang}` : ""
-
-    const userMessage = `Translate the following text${sourceHint} to ${targetLang}. Only output the translation, no explanation.\n\n${text}`
+    const promptTemplate = settings.promptTemplate || DEFAULT_AI_PROMPT_TEMPLATE
+    const userMessage = buildPrompt(promptTemplate, text, sourceLanguage, targetLanguage)
 
     const apiBase = getApiBase(settings.baseUrl)
     const response = await fetch(`${apiBase}/chat/completions`, {

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react"
-import type { AppSettings, TranslationMode, ThemeMode, AIProviderSettings } from "./storage/settings"
-import { getSettings, saveSettings, getAIProviderSettings, saveAIProviderSettings } from "./storage/settings"
+import type { AppSettings, TranslationMode, ThemeMode, AIProviderSettings, UniversalHTTPSettings } from "./storage/settings"
+import { getSettings, saveSettings, getAIProviderSettings, saveAIProviderSettings, getUniversalHTTPSettings, saveUniversalHTTPSettings, DEFAULT_AI_PROMPT_TEMPLATE, DEFAULT_UNIVERSAL_HTTP_SETTINGS } from "./storage/settings"
 import type { Language } from "./providers/types"
 import { fetchAIModels, testAIConnection } from "./providers/ai"
 
@@ -28,7 +28,8 @@ const TRANSLATION_MODES: { value: TranslationMode; label: string }[] = [
 const PROVIDERS = [
   { value: "edge", label: "Edge" },
   { value: "google-free", label: "Google" },
-  { value: "ai", label: "AI" },
+  { value: "ai", label: "AI 自定义" },
+  { value: "universal-http", label: "高级自定义" },
 ]
 
 const THEMES = [
@@ -38,13 +39,14 @@ const THEMES = [
 ]
 
 function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: ThemeMode }) {
-  const [settings, setSettings] = useState<AIProviderSettings>({ baseUrl: "", apiKey: "", model: "" })
+  const [settings, setSettings] = useState<AIProviderSettings>({ baseUrl: "", apiKey: "", model: "", promptTemplate: DEFAULT_AI_PROMPT_TEMPLATE })
   const [models, setModels] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null)
   const [showDropdown, setShowDropdown] = useState(false)
   const [customModel, setCustomModel] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(false)
 
   useEffect(() => {
     getAIProviderSettings().then(setSettings)
@@ -120,16 +122,17 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
       justifyContent: "center", zIndex: 99999,
     }} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div style={{
-        background: bgColor, borderRadius: 12, width: 440,
+        background: bgColor, borderRadius: 12, width: 440, maxHeight: "90vh",
         boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
         fontFamily: "system-ui, sans-serif",
+        display: "flex", flexDirection: "column",
       }}>
-        <div style={{ padding: "12px 16px", borderBottom: `1px solid ${borderColor}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>AI 设置</span>
+        <div style={{ padding: "12px 16px", borderBottom: `1px solid ${borderColor}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>AI 自定义设置</span>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
         </div>
 
-        <div style={{ padding: "12px 16px" }}>
+        <div style={{ padding: "12px 16px", overflowY: "auto", flex: 1 }}>
           <div style={{ marginBottom: 8 }}>
             <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>Base URL</label>
             <input
@@ -185,6 +188,31 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
             )}
           </div>
 
+          <div style={{ marginBottom: 8 }}>
+            <button onClick={() => setShowAdvanced(!showAdvanced)} style={{ ...btnStyle, marginBottom: 4 }}>
+              {showAdvanced ? "收起高级设置" : "展开高级设置"}
+            </button>
+          </div>
+
+          {showAdvanced && (
+            <div style={{ marginBottom: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                <label style={{ fontSize: 12, color: labelColor }}>提示词模板</label>
+                <button onClick={() => update({ promptTemplate: DEFAULT_AI_PROMPT_TEMPLATE })} style={{ ...btnStyle, fontSize: 11, padding: "2px 8px" }}>
+                  重置
+                </button>
+              </div>
+              <textarea
+                value={settings.promptTemplate}
+                onChange={(e) => update({ promptTemplate: e.target.value })}
+                style={{ ...inputStyle, minHeight: 80, resize: "vertical", fontFamily: "monospace", fontSize: 12 }}
+              />
+              <div style={{ fontSize: 11, color: mutedColor, marginTop: 4, lineHeight: 1.5 }}>
+                可用变量: {"{{text}}"} 原文, {"{{targetLang}}"} 目标语言, {"{{sourceLang}}"} 源语言, {"{{sourceHint}}"} 源语言提示
+              </div>
+            </div>
+          )}
+
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <button onClick={handleTest} disabled={testing} style={{ ...btnStyle, background: "#4a9eff", color: "#fff", border: "1px solid #4a9eff" }}>
               {testing ? "测试中..." : "测试连接"}
@@ -204,17 +232,204 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
   )
 }
 
+function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; theme: ThemeMode }) {
+  const [settings, setSettings] = useState<UniversalHTTPSettings>({
+    url: "", method: "POST",
+    headers: '{\n  "Content-Type": "application/json"\n}',
+    bodyTemplate: '{\n  "text": "{{text}}",\n  "source": "{{sourceLang}}",\n  "target": "{{targetLang}}"\n}',
+    responsePath: "data.translation",
+  })
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null)
+  const [showAdvanced, setShowAdvanced] = useState(false)
+
+  useEffect(() => {
+    getUniversalHTTPSettings().then(setSettings)
+  }, [])
+
+  const update = async (partial: Partial<UniversalHTTPSettings>) => {
+    const updated = { ...settings, ...partial }
+    setSettings(updated)
+    await saveUniversalHTTPSettings(partial)
+  }
+
+  const handleTest = useCallback(async () => {
+    setTesting(true)
+    setTestResult(null)
+    try {
+      const { testUniversalHTTPConnection } = await import("./providers/universal-http")
+      const result = await testUniversalHTTPConnection()
+      setTestResult({ ok: true, msg: `成功: ${result}` })
+    } catch (e: any) {
+      setTestResult({ ok: false, msg: e.message })
+    } finally {
+      setTesting(false)
+    }
+  }, [settings])
+
+  const isDark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+  const bgColor = isDark ? "#1e1e1e" : "#fff"
+  const textColor = isDark ? "#e0e0e0" : "#333"
+  const borderColor = isDark ? "#404040" : "#ddd"
+  const labelColor = isDark ? "#aaa" : "#666"
+  const mutedColor = isDark ? "#888" : "#999"
+  const inputBg = isDark ? "#2a2a2a" : "#fff"
+  const btnBg = isDark ? "#333" : "#f5f5f5"
+
+  const inputStyle: React.CSSProperties = {
+    width: "100%", padding: "6px 8px", borderRadius: 4,
+    border: `1px solid ${borderColor}`, fontSize: 13,
+    boxSizing: "border-box", background: inputBg, color: textColor,
+  }
+
+  const textareaStyle: React.CSSProperties = {
+    ...inputStyle, minHeight: 60, resize: "vertical",
+    fontFamily: "monospace", fontSize: 12,
+  }
+
+  const btnStyle: React.CSSProperties = {
+    padding: "5px 10px", borderRadius: 4,
+    border: `1px solid ${borderColor}`, background: btnBg,
+    fontSize: 12, cursor: "pointer", color: textColor,
+  }
+
+  return (
+    <div style={{
+      position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+      background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center",
+      justifyContent: "center", zIndex: 99999,
+    }} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div style={{
+        background: bgColor, borderRadius: 12, width: 480, maxHeight: "90vh",
+        boxShadow: "0 20px 60px rgba(0,0,0,0.3)", fontFamily: "system-ui, sans-serif",
+        display: "flex", flexDirection: "column",
+      }}>
+        <div style={{ padding: "12px 16px", borderBottom: `1px solid ${borderColor}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>高级自定义设置</span>
+          <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
+        </div>
+
+        <div style={{ padding: "12px 16px", overflowY: "auto", flex: 1 }}>
+          <div style={{ marginBottom: 8 }}>
+            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>API URL</label>
+            <input
+              value={settings.url}
+              onChange={(e) => update({ url: e.target.value })}
+              placeholder="https://api.example.com/translate"
+              style={inputStyle}
+            />
+          </div>
+
+          <div style={{ marginBottom: 8 }}>
+            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>Response Path</label>
+            <input
+              value={settings.responsePath}
+              onChange={(e) => update({ responsePath: e.target.value })}
+              placeholder="data.translation"
+              style={inputStyle}
+            />
+            <div style={{ fontSize: 11, color: mutedColor, marginTop: 2 }}>
+              JSON 响应中翻译结果的路径，如: translation / choices[0].message.content / data[0].translatedText
+            </div>
+          </div>
+
+          <div style={{ marginBottom: 8 }}>
+            <button onClick={() => setShowAdvanced(!showAdvanced)} style={{ ...btnStyle, marginBottom: 4 }}>
+              {showAdvanced ? "收起高级设置" : "展开高级设置"}
+            </button>
+          </div>
+
+          {showAdvanced && (
+            <>
+              <div style={{ marginBottom: 8 }}>
+                <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>HTTP Method</label>
+                <select
+                  value={settings.method}
+                  onChange={(e) => update({ method: e.target.value })}
+                  style={{ ...inputStyle, appearance: "auto" }}
+                >
+                  <option value="POST">POST</option>
+                  <option value="GET">GET</option>
+                  <option value="PUT">PUT</option>
+                </select>
+              </div>
+
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                  <label style={{ fontSize: 12, color: labelColor }}>Headers (JSON)</label>
+                  <button onClick={() => update({ headers: DEFAULT_UNIVERSAL_HTTP_SETTINGS.headers })} style={{ ...btnStyle, fontSize: 11, padding: "2px 8px" }}>
+                    重置
+                  </button>
+                </div>
+                <textarea
+                  value={settings.headers}
+                  onChange={(e) => update({ headers: e.target.value })}
+                  style={textareaStyle}
+                />
+              </div>
+
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                  <label style={{ fontSize: 12, color: labelColor }}>Body Template (JSON)</label>
+                  <button onClick={() => update({ bodyTemplate: DEFAULT_UNIVERSAL_HTTP_SETTINGS.bodyTemplate })} style={{ ...btnStyle, fontSize: 11, padding: "2px 8px" }}>
+                    重置
+                  </button>
+                </div>
+                <textarea
+                  value={settings.bodyTemplate}
+                  onChange={(e) => update({ bodyTemplate: e.target.value })}
+                  style={{ ...textareaStyle, minHeight: 80 }}
+                />
+                <div style={{ fontSize: 11, color: mutedColor, marginTop: 2 }}>
+                  可用变量: {"{{text}}"} 原文, {"{{sourceLang}}"} 源语言, {"{{targetLang}}"} 目标语言
+                </div>
+              </div>
+            </>
+          )}
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+            <button onClick={handleTest} disabled={testing} style={{ ...btnStyle, background: "#4a9eff", color: "#fff", border: "1px solid #4a9eff" }}>
+              {testing ? "测试中..." : "测试连接"}
+            </button>
+            {testResult && (
+              <span style={{
+                fontSize: 12,
+                color: testResult.ok ? "#22c55e" : "#ef4444",
+                wordBreak: "break-all",
+              }}>
+                {testResult.msg.length > 50 ? testResult.msg.substring(0, 50) + "..." : testResult.msg}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function IndexPopup() {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [showAISettings, setShowAISettings] = useState(false)
+  const [showUniversalHTTPSettings, setShowUniversalHTTPSettings] = useState(false)
   const [showThemeMenu, setShowThemeMenu] = useState(false)
   const [showSettingsMenu, setShowSettingsMenu] = useState(false)
+  const [aiConfigured, setAiConfigured] = useState(false)
+  const [universalHttpConfigured, setUniversalHttpConfigured] = useState(false)
   const themeMenuRef = useRef<HTMLDivElement>(null)
   const settingsMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     getSettings().then(setSettings)
   }, [])
+
+  useEffect(() => {
+    getAIProviderSettings().then((s) => {
+      setAiConfigured(!!(s.baseUrl && s.apiKey && s.model))
+    })
+    getUniversalHTTPSettings().then((s) => {
+      setUniversalHttpConfigured(!!s.url)
+    })
+  }, [showAISettings, showUniversalHTTPSettings])
 
   // Close menus when clicking outside
   useEffect(() => {
@@ -545,6 +760,12 @@ function IndexPopup() {
       <div style={{ marginBottom: 12 }}>
         <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
           翻译引擎
+          {settings.provider === "ai" && !aiConfigured && (
+            <span style={{ color: "#ef4444", marginLeft: 6, fontSize: 11 }}>未配置</span>
+          )}
+          {settings.provider === "universal-http" && !universalHttpConfigured && (
+            <span style={{ color: "#ef4444", marginLeft: 6, fontSize: 11 }}>未配置</span>
+          )}
         </label>
         <div style={{ display: "flex", gap: 6 }}>
           <select
@@ -559,11 +780,24 @@ function IndexPopup() {
             <button
               onClick={() => setShowAISettings(true)}
               style={{
-                padding: "6px 12px", borderRadius: 4, border: "1px solid #4a9eff",
+                padding: "6px 12px", borderRadius: 4,
+                border: aiConfigured ? "1px solid #4a9eff" : "2px solid #ef4444",
                 background: "#4a9eff", color: "#fff", fontSize: 12, cursor: "pointer",
               }}
             >
-              设置
+              配置
+            </button>
+          )}
+          {settings.provider === "universal-http" && (
+            <button
+              onClick={() => setShowUniversalHTTPSettings(true)}
+              style={{
+                padding: "6px 12px", borderRadius: 4,
+                border: universalHttpConfigured ? "1px solid #4a9eff" : "2px solid #ef4444",
+                background: "#4a9eff", color: "#fff", fontSize: 12, cursor: "pointer",
+              }}
+            >
+              配置
             </button>
           )}
         </div>
@@ -597,6 +831,7 @@ function IndexPopup() {
       </div>
 
       {showAISettings && <AISettingsModal onClose={() => setShowAISettings(false)} theme={settings.theme} />}
+      {showUniversalHTTPSettings && <UniversalHTTPSettingsModal onClose={() => setShowUniversalHTTPSettings(false)} theme={settings.theme} />}
     </div>
   )
 }
