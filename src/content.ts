@@ -249,56 +249,36 @@ async function handleOutputTranslation(element: Element): Promise<void> {
   if (!finalText.trim()) return
 
   try {
-    // === STEP 1: Get original HTML and convert to Markdown ===
     const markdownContent = element.querySelector(".markdown")
     const originalHTML = markdownContent?.innerHTML ?? ""
     const markdownForTranslation = originalHTML ? htmlToMarkdown(originalHTML) : finalText
-    console.log("[AI Chat Translator] STEP1 originalHTML length:", originalHTML.length, "first 200:", JSON.stringify(originalHTML.substring(0, 200)))
-    console.log("[AI Chat Translator] STEP1 markdown:", JSON.stringify(markdownForTranslation.substring(0, 200)))
 
-    // === STEP 1.5: Normalize Markdown syntax to prevent translation from stripping spaces ===
     const normalizedMarkdown = normalizeMarkdown(markdownForTranslation)
-    console.log("[AI Chat Translator] STEP1.5 normalized:", JSON.stringify(normalizedMarkdown.substring(0, 200)))
-
-    // === STEP 2: Protect code blocks, math, etc. ===
     const { protectedText, segments } = protectText(normalizedMarkdown)
-    console.log("[AI Chat Translator] STEP2 protectedText:", JSON.stringify(protectedText.substring(0, 200)))
-    console.log("[AI Chat Translator] STEP2 segments count:", segments.length, segments.map(s => s.type))
 
-    // === STEP 3: Translate ===
     const result = await translator.translate({
       text: protectedText,
       sourceLanguage: "auto",
       targetLanguage: settings.nativeLanguage,
     })
-    console.log("[AI Chat Translator] STEP3 raw translated:", JSON.stringify(result.translatedText.substring(0, 200)))
-    console.log("[AI Chat Translator] STEP3 detected source:", result.sourceLanguage)
 
-    // Skip if the response is already in the user's native language
     const detectedLang = normalizeLanguage(result.sourceLanguage)
     if (detectedLang === settings.nativeLanguage) {
-      console.log("[AI Chat Translator] Response already in native language, skipping translation")
       adapter.markTranslated(element, messageId)
       return
     }
 
-    // === STEP 4: Restore protected segments and denormalize Markdown ===
     const restoredText = restoreText(result.translatedText, segments)
     const translated = denormalizeMarkdown(restoredText)
-    console.log("[AI Chat Translator] STEP4 restored translated:", JSON.stringify(translated.substring(0, 200)))
 
-    // === STEP 5: Create overlay (translatedText is Markdown, will be rendered to HTML) ===
     const overlay = createTranslationOverlay({
       sourceLanguage: result.sourceLanguage,
       targetLanguage: settings.nativeLanguage,
       translatedText: translated,
       originalHTML,
     })
-    console.log("[AI Chat Translator] STEP5 overlay created, children:", overlay.children.length, "innerHTML length:", overlay.innerHTML.length)
 
-    // === STEP 6: Insert overlay ===
     insertTranslationOverlay(element, overlay)
-    console.log("[AI Chat Translator] STEP6 overlay inserted after element")
     adapter.markTranslated(element, messageId)
   } catch (error) {
     console.error("[AI Chat Translator] Output translation failed:", error)
