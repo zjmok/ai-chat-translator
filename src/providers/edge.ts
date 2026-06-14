@@ -25,15 +25,13 @@ async function getToken(): Promise<string> {
 export class EdgeTranslator implements Translator {
   readonly name = "edge"
 
-  isSupported(source: Language, target: Language): boolean {
-    if (source === target) return false
-    if (target === "auto") return false
-    return true
+  isSupported(target: Language): boolean {
+    return target !== "auto"
   }
 
   async translate(req: TranslateRequest): Promise<TranslateResult> {
-    const { text, sourceLanguage, targetLanguage } = req
-    const sl = sourceLanguage === "auto" ? "" : toProviderLanguage(sourceLanguage, this.name)
+    const { text, targetLanguage } = req
+    const sl = ""
     const tl = targetLanguage === "auto" ? "en" : toProviderLanguage(targetLanguage, this.name)
 
     const token = await getToken()
@@ -46,6 +44,8 @@ export class EdgeTranslator implements Translator {
     if (sl) {
       params.set("from", sl)
     }
+
+    console.log("[LF] edge-request: tl=%s text=%s", tl, text.substring(0, 200))
 
     const response = await fetch(`${TRANSLATE_URL}?${params}`, {
       method: "POST",
@@ -68,11 +68,12 @@ export class EdgeTranslator implements Translator {
     }
 
     const translatedText = data[0].translations[0].text
-    const detectedSource = data[0].detectedLanguage?.language || sl || sourceLanguage
+    const detectedSource = data[0].detectedLanguage?.language
+    console.log("[LF] edge-response: detected=%s text=%s", detectedSource ?? "?", translatedText.substring(0, 200))
 
     return {
       translatedText,
-      sourceLanguage: detectedSource as Language,
+      sourceLanguage: detectedSource as Language | undefined,
       targetLanguage: tl as Language,
       provider: this.name,
     }

@@ -4,7 +4,7 @@ import { marked } from "marked"
  * Markdown AST-based translation using marked's lexer.
  *
  * Flow:
- *   Markdown → marked lexer → tokens → translate text tokens → reconstruct Markdown
+ *   Markdown �?marked lexer �?tokens �?translate text tokens �?reconstruct Markdown
  *
  * Structure (headings, lists, code blocks, links, etc.) is fully preserved.
  * Only text content is sent to the translator.
@@ -115,7 +115,7 @@ function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
         break
 
       default:
-        // For space, hr, etc. — skip
+        // For space, hr, etc. �?skip
         break
     }
   }
@@ -185,7 +185,7 @@ function tokensToMarkdown(tokens: marked.Token[], compact = false): string {
         blocks.push("---")
         break
       case "space":
-        // Skip — block separation is handled by join
+        // Skip �?block separation is handled by join
         break
       case "html":
         blocks.push((token as marked.Tokens.HTML).text)
@@ -316,36 +316,20 @@ export async function translateMarkdown(
   markdown: string,
   translateFn: (texts: string[]) => Promise<string[]>
 ): Promise<string> {
-  console.log("[LF markdown-ast] translateMarkdown input:", {
-    len: markdown.length,
-    preview: markdown.substring(0, 200),
-  })
+  console.log("[LF] markdown-ast: before len=%d text=%s", markdown.length, markdown.substring(0, 200))
 
   const tokens = marked.lexer(markdown)
-  console.log("[LF markdown-ast] lexer tokens:", {
-    count: tokens.length,
-    types: tokens.map(t => t.type),
-  })
-
   const segments = extractFromTokens(tokens)
 
   if (segments.length === 0) {
-    console.log("[LF markdown-ast] No translatable segments found, returning original")
+    console.log("[LF] markdown-ast: no-translatable-segments")
     return markdown
   }
 
   const texts = segments.map(s => s.text)
-  console.log("[LF markdown-ast] extractFromTokens:", {
-    segmentCount: segments.length,
-    texts: texts.map((t, i) => ({ i, text: t.substring(0, 100), len: t.length })),
-  })
+  console.log("[LF] markdown-ast: segments=%d texts=%j", segments.length, texts.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })))
 
   const translations = await translateFn(texts)
-
-  console.log("[LF markdown-ast] translateFn returned:", {
-    count: translations.length,
-    translations: translations.map((t, i) => ({ i, text: t.substring(0, 100), len: t.length })),
-  })
 
   // Detect compact mode: if the original markdown has no blank-line-separated paragraphs,
   // use compact join (single newline) to preserve original line spacing.
@@ -359,11 +343,7 @@ export async function translateMarkdown(
   }
 
   const result = tokensToMarkdown(tokens, compact)
-  console.log("[LF markdown-ast] tokensToMarkdown output:", {
-    compact,
-    len: result.length,
-    preview: result.substring(0, 200),
-  })
+  console.log("[LF] markdown-ast: after len=%d text=%s", result.length, result.substring(0, 200))
 
   return result
 }
@@ -381,31 +361,18 @@ export async function translateMarkdownInPlace(
   markdown: string,
   translateFn: (texts: string[]) => Promise<string[]>
 ): Promise<string> {
-  console.log("[LF markdown-ast] translateMarkdownInPlace input:", {
-    len: markdown.length,
-    preview: markdown.substring(0, 200),
-  })
+  console.log("[LF] markdown-inplace: before len=%d text=%s", markdown.length, markdown.substring(0, 200))
 
   const tokens = marked.lexer(markdown)
   const segments = extractFromTokens(tokens)
 
   if (segments.length === 0) {
-    console.log("[LF markdown-ast] No translatable segments found, returning original")
+    console.log("[LF] markdown-inplace: no-translatable-segments")
     return markdown
   }
 
   const texts = segments.map(s => s.text)
-  console.log("[LF markdown-ast] inPlace extractFromTokens:", {
-    segmentCount: segments.length,
-    texts: texts.map((t, i) => ({ i, text: t.substring(0, 100), len: t.length })),
-  })
-
   const translations = await translateFn(texts)
-
-  console.log("[LF markdown-ast] inPlace translateFn returned:", {
-    count: translations.length,
-    translations: translations.map((t, i) => ({ i, text: t.substring(0, 100), len: t.length })),
-  })
 
   // In-place replacement: replace each original text with its translation
   // directly in the original markdown string.
@@ -423,12 +390,6 @@ export async function translateMarkdownInPlace(
       }
     }
   }
-
-  console.log("[LF markdown-ast] inPlace result:", {
-    len: result.length,
-    preview: result.substring(0, 200),
-  })
-
   return result
 }
 

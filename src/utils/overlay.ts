@@ -3,7 +3,7 @@ import { getLangLabel } from "./lang"
 import { markdownToHtml } from "./markdown"
 
 export interface TranslationOverlayOptions {
-  sourceLanguage: Language
+  sourceLanguage?: Language
   targetLanguage: Language
   translatedText: string
   originalText?: string
@@ -12,16 +12,10 @@ export interface TranslationOverlayOptions {
   align?: "left" | "right"
 }
 
-/**
- * Create a translation overlay element.
- *
- * Strategy: HTML → Markdown → Translate → Markdown → HTML
- * - Turndown converts ChatGPT HTML to Markdown (preserving list/table syntax)
- * - Translator translates the Markdown text (syntax is preserved)
- * - Marked renders translated Markdown back to HTML for display
- */
 export function createTranslationOverlay(options: TranslationOverlayOptions): HTMLElement {
   const { sourceLanguage, targetLanguage, translatedText, originalText, originalHTML, failed, align = "left" } = options
+
+  console.log("[LF] overlay-create: src=%s tgt=%s text=%s failed=%s", sourceLanguage ?? "auto", targetLanguage, translatedText.substring(0, 150), !!failed)
 
   const container = document.createElement("div")
   container.className = `lf-translation-overlay ${align === "right" ? "lf-align-right" : ""}`
@@ -33,7 +27,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   if (failed) {
     const failNotice = document.createElement("div")
     failNotice.className = "lf-fail-notice"
-    failNotice.textContent = `⚠ ${getLangLabel(sourceLanguage)} → ${getLangLabel(targetLanguage)} Translation Failed`
+    failNotice.textContent = `⚠ ${getLangLabel(sourceLanguage ?? "auto")} → ${getLangLabel(targetLanguage)} Translation Failed`
 
     const retryBtn = document.createElement("button")
     retryBtn.className = "lf-retry-btn"
@@ -52,46 +46,62 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     return container
   }
 
-  // Language tag
   const langTag = document.createElement("div")
   langTag.className = "lf-lang-tag"
-  langTag.textContent = `${getLangLabel(sourceLanguage)} → ${getLangLabel(targetLanguage)}`
+  langTag.textContent = `${getLangLabel(sourceLanguage ?? "auto")} → ${getLangLabel(targetLanguage)}`
   container.appendChild(langTag)
 
-  // Render translated markdown to HTML
-  console.log("[LF overlay] createTranslationOverlay:", {
-    sourceLanguage,
-    targetLanguage,
-    translatedTextLen: translatedText.length,
-    translatedTextPreview: translatedText.substring(0, 200),
-    hasOriginalText: !!originalText,
-    hasOriginalHTML: !!originalHTML,
-    failed: !!failed,
-  })
-
   const translatedHTML = markdownToHtml(translatedText)
-  console.log("[LF overlay] markdownToHtml:", {
-    inputLen: translatedText.length,
-    inputPreview: translatedText.substring(0, 150),
-    outputLen: translatedHTML.length,
-    outputPreview: translatedHTML.substring(0, 200),
-  })
+  console.log("[LF] overlay-rendered: html=%s", translatedHTML.substring(0, 150))
 
-  // Translated text - markdown plain text (带标记的纯文本)
   const translatedPre = document.createElement("div")
   translatedPre.className = "lf-translated-pre"
   translatedPre.textContent = translatedText
 
-  // Translated text - markdown rendered (output only)
   const translatedDiv = document.createElement("div")
   translatedDiv.className = "lf-translated-text"
   translatedDiv.innerHTML = translatedHTML
 
+  translatedDiv.querySelectorAll("pre").forEach((pre) => {
+    const codeBtn = document.createElement("button")
+    codeBtn.className = "lf-code-copy-btn"
+    codeBtn.textContent = "复制"
+    codeBtn.addEventListener("click", async (e) => {
+      e.stopPropagation()
+      e.preventDefault()
+      const text = pre.textContent || ""
+      try {
+        await navigator.clipboard.writeText(text)
+        codeBtn.textContent = "✓"
+        codeBtn.classList.add("lf-copied")
+        setTimeout(() => {
+          codeBtn.textContent = "复制"
+          codeBtn.classList.remove("lf-copied")
+        }, 1500)
+      } catch {
+        codeBtn.textContent = "失败"
+      }
+    })
+    pre.style.position = "relative"
+    pre.appendChild(codeBtn)
+  })
+
+  const cleanupHostButtons = () => {
+    translatedDiv.querySelectorAll("pre").forEach((pre) => {
+      Array.from(pre.children).forEach((child) => {
+        if (child.tagName === "BUTTON" && !child.classList.contains("lf-code-copy-btn")) {
+          child.remove()
+        }
+      })
+    })
+  }
+  cleanupHostButtons()
+  const hostBtnObserver = new MutationObserver(cleanupHostButtons)
+  hostBtnObserver.observe(translatedDiv, { childList: true, subtree: true })
+
   if (align === "right") {
-    // Input: plain text only, no markdown, no toggle
     container.appendChild(translatedPre)
   } else {
-    // Output: default markdown, with toggle
     translatedPre.style.display = "none"
 
     const btnGroup = document.createElement("div")
@@ -128,9 +138,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     container.appendChild(translatedPre)
   }
 
-  // Copy and retry buttons (only for left-aligned / assistant messages)
   if (align === "left") {
-
     const actionGroup = document.createElement("div")
     actionGroup.className = "lf-btn-action-group"
 
@@ -149,7 +157,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
           copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
         }, 1500)
       } catch (err) {
-        console.error("[AI Chat Translator] Copy failed:", err)
+        console.log("[LF] overlay-copy-failed: %s", err)
       }
     })
 
@@ -159,6 +167,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     retryBtn.title = "重新翻译"
 
     retryBtn.addEventListener("click", () => {
+      console.log("[LF] overlay-retry-clicked")
       container.dispatchEvent(new CustomEvent("lf-retry", { bubbles: true }))
     })
 
@@ -170,14 +179,13 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   return container
 }
 
-/**
- * Insert translation overlay after the target element.
- */
 export function insertTranslationOverlay(targetElement: Element, overlay: HTMLElement): void {
   const existing = targetElement.nextElementSibling
   if (existing?.classList.contains("lf-translation-overlay")) {
+    console.log("[LF] overlay-replace: existing-overlay")
     existing.replaceWith(overlay)
   } else {
+    console.log("[LF] overlay-insert: after=%s", targetElement.tagName)
     targetElement.after(overlay)
   }
 }

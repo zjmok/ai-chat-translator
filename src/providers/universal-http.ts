@@ -1,10 +1,6 @@
 import type { Translator, TranslateRequest, TranslateResult, Language } from "./types"
 import { getUniversalHTTPSettings, type UniversalHTTPSettings } from "../storage/settings"
 
-/**
- * Resolve a dot-notation path from a JSON object.
- * Supports: "data.translation", "choices[0].message.content", "data[0].translatedText"
- */
 function resolvePath(obj: any, path: string): string | null {
   const segments = path.replace(/\[(\d+)\]/g, ".$1").split(".")
   let current = obj
@@ -17,33 +13,28 @@ function resolvePath(obj: any, path: string): string | null {
   return null
 }
 
-/**
- * Replace template variables: {{text}}, {{sourceLang}}, {{targetLang}}
- */
-function replaceTemplateVars(template: string, text: string, sourceLang: string, targetLang: string): string {
+function replaceTemplateVars(template: string, text: string, targetLang: string): string {
   return template
     .replace(/\{\{text\}\}/g, text)
-    .replace(/\{\{sourceLang\}\}/g, sourceLang)
+    .replace(/\{\{sourceLang\}\}/g, "auto")
     .replace(/\{\{targetLang\}\}/g, targetLang)
 }
 
 export class UniversalHTTPTranslator implements Translator {
   readonly name = "universal-http"
 
-  isSupported(source: Language, target: Language): boolean {
-    if (source === target) return false
+  isSupported(target: Language): boolean {
     return true
   }
 
   async translate(req: TranslateRequest): Promise<TranslateResult> {
-    const { text, sourceLanguage, targetLanguage } = req
+    const { text, targetLanguage } = req
     const settings = await getUniversalHTTPSettings()
 
     if (!settings.url) {
       throw new Error("Universal HTTP provider not configured. Please set API URL.")
     }
 
-    // Parse headers
     let headers: Record<string, string> = { "Content-Type": "application/json" }
     try {
       const parsed = JSON.parse(settings.headers)
@@ -51,23 +42,23 @@ export class UniversalHTTPTranslator implements Translator {
         headers = parsed
       }
     } catch {
-      // Use default headers if parse fails
     }
 
-    // Build request
     const fetchOptions: RequestInit = {
       method: settings.method || "POST",
       headers,
     }
 
     if (settings.method !== "GET") {
-      const body = replaceTemplateVars(settings.bodyTemplate, text, sourceLanguage, targetLanguage)
+      const body = replaceTemplateVars(settings.bodyTemplate, text, targetLanguage)
       fetchOptions.body = body
     }
 
     const url = settings.method === "GET"
-      ? `${settings.url}?text=${encodeURIComponent(text)}&source=${encodeURIComponent(sourceLanguage)}&target=${encodeURIComponent(targetLanguage)}`
+      ? `${settings.url}?text=${encodeURIComponent(text)}&source=auto&target=${encodeURIComponent(targetLanguage)}`
       : settings.url
+
+    console.log("[LF] universal-request: method=%s tgt=%s text=%s", settings.method, targetLanguage, text.substring(0, 200))
 
     const response = await fetch(url, fetchOptions)
 
@@ -83,18 +74,16 @@ export class UniversalHTTPTranslator implements Translator {
       throw new Error(`Universal HTTP: response path "${settings.responsePath}" returned empty result`)
     }
 
+    console.log("[LF] universal-response: text=%s", translatedText.substring(0, 200))
+
     return {
       translatedText,
-      sourceLanguage,
       targetLanguage,
       provider: this.name,
     }
   }
 }
 
-/**
- * Test the Universal HTTP connection with a simple "Hello" text.
- */
 export async function testUniversalHTTPConnection(): Promise<string> {
   const settings = await getUniversalHTTPSettings()
 
@@ -105,7 +94,6 @@ export async function testUniversalHTTPConnection(): Promise<string> {
   const translator = new UniversalHTTPTranslator()
   const result = await translator.translate({
     text: "Hello",
-    sourceLanguage: "en" as Language,
     targetLanguage: "zh" as Language,
   })
 

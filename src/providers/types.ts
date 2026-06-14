@@ -2,7 +2,7 @@ export type Language = "auto" | "zh" | "zh-hant" | "yue" | "en" | "ja" | "ko" | 
 
 /**
  * Normalize language code for comparison.
- * e.g. "zh-CN" â†’ "zh", "zh-TW" â†’ "zh", "en-US" â†’ "en"
+ * e.g. "zh-CN" â†?"zh", "zh-TW" â†?"zh", "en-US" â†?"en"
  * "zh-hant" and "yue" are preserved as-is (case-insensitive).
  */
 export function normalizeLanguage(lang: string): Language {
@@ -16,13 +16,12 @@ export function normalizeLanguage(lang: string): Language {
 
 export interface TranslateRequest {
   text: string
-  sourceLanguage: Language
   targetLanguage: Language
 }
 
 export interface TranslateResult {
   translatedText: string
-  sourceLanguage: Language
+  sourceLanguage?: Language
   targetLanguage: Language
   provider: string
 }
@@ -30,7 +29,7 @@ export interface TranslateResult {
 export interface Translator {
   readonly name: string
   translate(req: TranslateRequest): Promise<TranslateResult>
-  isSupported(source: Language, target: Language): boolean
+  isSupported(target: Language): boolean
 }
 
 export interface TranslatorConfig {
@@ -54,7 +53,7 @@ export function toProviderLanguage(lang: Language, provider: string): string {
 
 /**
  * Get the language group for variant-aware comparison.
- * Variants share the same group (e.g. zh/zh-hant/yue â†’ "zh").
+ * Variants share the same group (e.g. zh/zh-hant/yue â†?"zh").
  */
 export function getLanguageGroup(lang: Language): string {
   const normalized = normalizeLanguage(lang)

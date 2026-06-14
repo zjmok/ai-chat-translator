@@ -1,17 +1,16 @@
 import { hashText } from "../utils"
 
 const DB_NAME = "lingua-flow-cache"
-const DB_VERSION = 5
+const DB_VERSION = 6
 const STORE_NAME = "translations"
 
-// Cache key version: bump to invalidate all old entries on schema/logic changes
-const CACHE_KEY_VERSION = 1
+// Cache key version: bump to invalidate old entries (removed sourceLanguage from key)
+const CACHE_KEY_VERSION = 2
 
 export interface CacheEntry {
   key: string
   originalText: string
   translatedText: string
-  sourceLanguage: string
   targetLanguage: string
   provider: string
   timestamp: number
@@ -22,7 +21,6 @@ function openDB(): Promise<IDBDatabase> {
     const request = indexedDB.open(DB_NAME, DB_VERSION)
     request.onupgradeneeded = () => {
       const db = request.result
-      // Delete old store and recreate with all indexes
       if (db.objectStoreNames.contains(STORE_NAME)) {
         db.deleteObjectStore(STORE_NAME)
       }
@@ -37,21 +35,19 @@ function openDB(): Promise<IDBDatabase> {
 
 async function getCacheKey(
   text: string,
-  sourceLanguage: string,
   targetLanguage: string,
   provider: string
 ): Promise<string> {
-  return hashText(`v${CACHE_KEY_VERSION}:${text}:${sourceLanguage}:${targetLanguage}:${provider}`)
+  return hashText(`v${CACHE_KEY_VERSION}:${text}:${targetLanguage}:${provider}`)
 }
 
 export async function getCachedTranslation(
   text: string,
-  sourceLanguage: string,
   targetLanguage: string,
   provider: string
 ): Promise<CacheEntry | null> {
   const db = await openDB()
-  const key = await getCacheKey(text, sourceLanguage, targetLanguage, provider)
+  const key = await getCacheKey(text, targetLanguage, provider)
 
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readonly")
@@ -64,7 +60,7 @@ export async function getCachedTranslation(
 
 export async function setCachedTranslation(entry: Omit<CacheEntry, "key" | "timestamp">): Promise<void> {
   const db = await openDB()
-  const key = await getCacheKey(entry.originalText, entry.sourceLanguage, entry.targetLanguage, entry.provider)
+  const key = await getCacheKey(entry.originalText, entry.targetLanguage, entry.provider)
 
   const cacheEntry: CacheEntry = {
     key,

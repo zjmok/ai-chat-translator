@@ -22,7 +22,7 @@ class ChatGPTCompletionDetector implements CompletionDetector {
       const schedule = () => {
         clear()
         debounceTimer = setTimeout(() => {
-          console.log("[AI Chat Translator] ChatGPTCompletionDetector: content stable")
+          console.log("[LF] chatgpt-wait: content-stable")
           resolve()
         }, 800)
       }
@@ -31,8 +31,8 @@ class ChatGPTCompletionDetector implements CompletionDetector {
         const now = Date.now()
         if (!startTime) startTime = now
 
-        if (now - startTime > 45000) { clear(); console.log("[AI Chat Translator] ChatGPTCompletionDetector: total timeout"); resolve(); return }
-        if (!element.isConnected) { clear(); console.log("[AI Chat Translator] ChatGPTCompletionDetector: element detached"); resolve(); return }
+        if (now - startTime > 45000) { clear(); resolve(); return }
+        if (!element.isConnected) { clear(); resolve(); return }
 
         const content = getContent()
 
@@ -44,7 +44,7 @@ class ChatGPTCompletionDetector implements CompletionDetector {
             requestAnimationFrame(poll)
             return
           }
-          console.log("[AI Chat Translator] ChatGPTCompletionDetector: stop button gone, scheduling debounce")
+
           schedule()
         }
 
@@ -113,25 +113,18 @@ export class ChatGPTAdapter implements SiteAdapter {
       document.execCommand("selectAll", false)
       document.execCommand("insertText", false, text)
     }
-    console.log("[AI Chat Translator] setInputText done, new text:", this.getInputText().substring(0, 50))
+
   }
 
   sendMessage(): void {
     const sendButton = document.querySelector('[data-testid="send-button"]') ??
       document.querySelector('button[aria-label="Send prompt"]')
-
-    console.log("[AI Chat Translator] sendMessage:", {
-      found: !!sendButton,
-      disabled: sendButton instanceof HTMLButtonElement ? sendButton.disabled : 'N/A',
-      ariaDisabled: sendButton?.getAttribute("aria-disabled"),
-    })
-
     if (sendButton instanceof HTMLButtonElement && !sendButton.disabled) {
       sendButton.click()
     } else if (sendButton) {
       // Button might be disabled because ProseMirror state not updated
       // Try dispatching click event directly
-      console.log("[AI Chat Translator] Send button disabled, trying dispatchEvent")
+      console.log("[LF] chatgpt-send: button-disabled dispatching-click")
       sendButton.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
     }
   }
@@ -145,12 +138,6 @@ export class ChatGPTAdapter implements SiteAdapter {
     // Get the markdown content from the response
     const content = element.querySelector(".markdown") ?? element
     return content.textContent ?? ""
-  }
-
-  getCopyButton(element: Element): Element | null {
-    return element.querySelector('button[data-testid="copy-turn-action-button"]') ??
-      element.querySelector('button[aria-label*="Copy"]') ??
-      element.querySelector('button[aria-label*="copy"]')
   }
 
   isTranslated(element: Element): boolean {
@@ -193,7 +180,7 @@ export class ChatGPTAdapter implements SiteAdapter {
               : node.querySelector?.('[data-message-author-role="assistant"]')
 
             if (assistantMsg) {
-              console.log("[AI Chat Translator] New assistant message detected, isTranslated:", this.isTranslated(assistantMsg))
+
               if (!this.isTranslated(assistantMsg)) {
                 callback(assistantMsg, "assistant")
               }
@@ -205,7 +192,7 @@ export class ChatGPTAdapter implements SiteAdapter {
               : node.querySelector?.('[data-message-author-role="user"]')
 
             if (userMsg && !userMsg.querySelector(".lf-translation-overlay")) {
-              console.log("[AI Chat Translator] New user message detected")
+
               callback(userMsg, "user")
             }
           }
@@ -217,8 +204,6 @@ export class ChatGPTAdapter implements SiteAdapter {
     const conversationContainer = document.querySelector('[class*="react-scroll-to-bottom"]') ??
       document.querySelector('main') ??
       document.body
-
-    console.log("[AI Chat Translator] Observing messages in:", conversationContainer.tagName, conversationContainer.className?.substring(0, 50))
 
     observer.observe(conversationContainer, {
       childList: true,
@@ -247,7 +232,43 @@ export class ChatGPTAdapter implements SiteAdapter {
   }
 
   getResponseHTML(element: Element): string {
-    const content = element.querySelector(".markdown") ?? element
+    const content = (element.querySelector(".markdown") ?? element).cloneNode(true) as HTMLElement
+
+    // ChatGPT uses CodeMirror for code blocks. The DOM structure is:
+    //   <pre> (outer wrapper with header bar)
+    //     └─ <div class="cm-editor"> �?<div class="cm-scroller"> �?<pre class="cm-content"> �?<code>
+    //          <span>token</span><br><span>next line</span><br>...
+    // <br> tags don't produce \n in textContent, so Turndown collapses code to single line.
+    // Fix: replace CodeMirror blocks with clean <pre><code class="language-xxx"> blocks.
+    const outerPres = content.querySelectorAll("pre[data-start]")
+    outerPres.forEach(outerPre => {
+      const cmContent = outerPre.querySelector("pre.cm-content")
+      const codeEl = cmContent?.querySelector("code")
+      if (!codeEl) return
+
+      // Extract language from the header bar
+      const langEl = outerPre.querySelector("[class*='font-medium']") ??
+        outerPre.querySelector(".items-center .text-sm")
+      const lang = langEl?.textContent?.trim() || ""
+
+      // Get code text: <br> �?\n, then textContent
+      const codeHtml = codeEl.innerHTML
+      const codeText = codeHtml
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/?[^>]+(>|$)/g, "") // strip remaining tags
+        .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+        .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+
+      // Create clean <pre><code> block
+      const cleanPre = document.createElement("pre")
+      const cleanCode = document.createElement("code")
+      if (lang) cleanCode.className = `language-${lang.toLowerCase()}`
+      cleanCode.textContent = codeText
+      cleanPre.appendChild(cleanCode)
+
+      outerPre.replaceWith(cleanPre)
+    })
+
     return content.innerHTML ?? ""
   }
 

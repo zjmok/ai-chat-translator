@@ -157,11 +157,42 @@ html[data-mode="dark"] body,
   border-radius: 4px;
   overflow-x: auto;
   margin: 6px 0;
+  position: relative;
 }
 
 .lf-translated-text pre code {
   background: none;
   padding: 0;
+}
+
+.lf-code-copy-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  background: var(--lf-btn-bg, rgba(128, 128, 128, 0.15));
+  border: 1px solid var(--lf-btn-border, rgba(128, 128, 128, 0.3));
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--lf-muted-color);
+  opacity: 0;
+  transition: opacity 0.15s;
+  line-height: 1.4;
+}
+
+.lf-translated-text pre:hover .lf-code-copy-btn {
+  opacity: 1;
+}
+
+.lf-code-copy-btn:hover {
+  background: var(--lf-btn-hover-bg, rgba(128, 128, 128, 0.25));
+  color: var(--lf-text-color);
+}
+
+.lf-code-copy-btn.lf-copied {
+  color: #22c55e;
+  border-color: #22c55e;
 }
 
 .lf-translated-text table {

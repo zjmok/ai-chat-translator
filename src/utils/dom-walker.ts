@@ -2,12 +2,12 @@
  * DOM TreeWalker-based translation for AI chat output.
  *
  * Flow:
- *   DOM → TreeWalker → collect TextNodes (skip code/pre/katex/etc.)
- *   → translate text → insert translation overlay
+ *   DOM �?TreeWalker �?collect TextNodes (skip code/pre/katex/etc.)
+ *   �?translate text �?insert translation overlay
  *
  * This replaces the regex-based Markdown protection approach.
  * By walking the DOM directly, we never need to protect/restore
- * code blocks, math formulas, or links — they're simply skipped.
+ * code blocks, math formulas, or links �?they're simply skipped.
  */
 
 /** Tag names whose text content should NOT be translated */
@@ -115,19 +115,6 @@ export function extractTranslatableSegments(rootElement: Element): TranslatableS
 
   flushSegment()
 
-  console.log("[LF dom-walker] extractTranslatableSegments:", {
-    rootTag: rootElement.tagName,
-    rootClass: rootElement.className?.substring(0, 80),
-    segmentCount: segments.length,
-    segments: segments.map((s, i) => ({
-      i,
-      text: s.text.substring(0, 120),
-      textLen: s.text.length,
-      nodeCount: s.nodes.length,
-      blockTag: s.blockParent?.tagName,
-    })),
-  })
-
   return segments
 }
 
@@ -153,7 +140,7 @@ function getBlockParent(node: Node): Element | null {
  *
  * Returns:
  *   - text: the text with placeholders for non-translatable content
- *   - map: placeholder → original content mapping
+ *   - map: placeholder �?original content mapping
  */
 export function extractTextWithPlaceholders(rootElement: Element): {
   text: string

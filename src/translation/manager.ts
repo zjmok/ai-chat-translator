@@ -3,11 +3,6 @@ import type { Language } from "../providers/types"
 import { getCachedTranslation, setCachedTranslation } from "../storage/cache"
 import { chunkText } from "../utils"
 
-/**
- * Unified translation entry point.
- * Handles cache → chunk → provider → cache write for each text segment.
- * Eliminates __LF_SEP__ join/split pattern by translating segments individually.
- */
 export class TranslationManager {
   private providerManager: TranslatorManager
 
@@ -15,55 +10,51 @@ export class TranslationManager {
     this.providerManager = providerManager
   }
 
-  /**
-   * Translate multiple text segments individually.
-   * Each segment is cached and translated independently.
-   * Returns translations in the same order as input.
-   */
   async translateBatch(
     texts: string[],
-    source: string,
-    target: string,
+    target: Language,
     skipCache = false,
-  ): Promise<{ translations: string[]; detectedSourceLang: string }> {
+  ): Promise<{ translations: string[]; detectedSourceLang?: string }> {
     const results: string[] = []
-    let detectedSourceLang = source
+    let detectedSourceLang: string | undefined
+
+    console.log("[LF] batch-start: n=%d tgt=%s skipCache=%s", texts.length, target, skipCache)
 
     for (const text of texts) {
       const cacheProvider = this.providerManager.getAvailableProviders()[0]
 
-      // 1. Check cache (per segment)
       if (!skipCache) {
-        const cached = await getCachedTranslation(text, source, target, cacheProvider)
+        const cached = await getCachedTranslation(text, target, cacheProvider)
         if (cached) {
+          console.log("[LF] batch-cache-hit: text=%s result=%s", text.substring(0, 100), cached.translatedText.substring(0, 100))
           results.push(cached.translatedText)
-          detectedSourceLang = cached.sourceLanguage
           continue
         }
       }
 
-      // 2. Chunk + translate
+      console.log("[LF] batch-segment: text=%s", text.substring(0, 200))
+
       const chunks = chunkText(text)
       const translatedChunks: string[] = []
 
       for (const chunk of chunks) {
+        console.log("[LF] batch-chunk: text=%s", chunk.substring(0, 150))
         const result = await this.providerManager.translate({
           text: chunk,
-          sourceLanguage: source,
           targetLanguage: target,
         })
-        detectedSourceLang = result.sourceLanguage
+        if (result.sourceLanguage) detectedSourceLang = result.sourceLanguage
+        console.log("[LF] batch-chunk-done: detected=%s result=%s", result.sourceLanguage ?? "?", result.translatedText.substring(0, 150))
         translatedChunks.push(result.translatedText)
       }
 
       const translated = translatedChunks.join("\n\n")
+      console.log("[LF] batch-segment-done: result=%s", translated.substring(0, 200))
 
-      // 3. Cache the full segment (use same source key as lookup for cache hit)
       if (!skipCache) {
         await setCachedTranslation({
           originalText: text,
           translatedText: translated,
-          sourceLanguage: source,
           targetLanguage: target,
           provider: cacheProvider,
         })
@@ -72,6 +63,7 @@ export class TranslationManager {
       results.push(translated)
     }
 
+    console.log("[LF] batch-done: n=%d detected=%s", results.length, detectedSourceLang ?? "?")
     return { translations: results, detectedSourceLang }
   }
 }

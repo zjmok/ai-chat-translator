@@ -6,15 +6,13 @@ const GOOGLE_TRANSLATE_URL = "https://translate.googleapis.com/translate_a/singl
 export class GoogleFreeTranslator implements Translator {
   readonly name = "google-free"
 
-  isSupported(source: Language, target: Language): boolean {
-    if (source === target) return false
-    if (source === "auto" || target === "auto") return true
-    return true
+  isSupported(target: Language): boolean {
+    return target !== "auto"
   }
 
   async translate(req: TranslateRequest): Promise<TranslateResult> {
-    const { text, sourceLanguage, targetLanguage } = req
-    const sl = sourceLanguage === "auto" ? "auto" : toProviderLanguage(sourceLanguage, this.name)
+    const { text, targetLanguage } = req
+    const sl = "auto"
     const tl = targetLanguage === "auto" ? "en" : toProviderLanguage(targetLanguage, this.name)
 
     const params = new URLSearchParams({
@@ -25,6 +23,7 @@ export class GoogleFreeTranslator implements Translator {
       q: text,
     })
 
+    console.log("[LF] google-request: sl=%s tl=%s text=%s", sl, tl, text.substring(0, 200))
     const response = await fetch(`${GOOGLE_TRANSLATE_URL}?${params}`)
 
     if (!response.ok) {
@@ -33,7 +32,6 @@ export class GoogleFreeTranslator implements Translator {
 
     const data = await response.json()
 
-    // Google returns array of arrays: [[translatedSegment, originalSegment, ...], ...]
     let translatedText = ""
     if (Array.isArray(data)) {
       for (const segment of data[0]) {
@@ -47,8 +45,8 @@ export class GoogleFreeTranslator implements Translator {
       throw new Error("Google translation returned empty result")
     }
 
-    // Detect actual source language from response
     const detectedSource = (data[2] as string) || sl
+    console.log("[LF] google-response: detected=%s text=%s", detectedSource, translatedText.substring(0, 200))
 
     return {
       translatedText,

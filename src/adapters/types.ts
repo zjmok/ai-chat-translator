@@ -65,9 +65,6 @@ export interface SiteAdapter {
   /** Get all user message elements on the page (for processExistingMessages) */
   getUserMessageElements(): Element[]
 
-  /** Get the copy button for a response element (for NativeCopyExtractor, optional) */
-  getCopyButton?(element: Element): Element | null
-
   /** Observe site theme changes and call callback when they change */
   observeTheme?(callback: (theme: "light" | "dark") => void): () => void
 }
@@ -102,7 +99,7 @@ export class DebounceCompletionDetector implements CompletionDetector {
       const scheduleDebounce = () => {
         clearDebounce()
         debounceTimer = setTimeout(() => {
-          console.log("[AI Chat Translator] waitForCompletion: content stable")
+
           resolve()
         }, this.debounceMs)
       }
@@ -113,14 +110,14 @@ export class DebounceCompletionDetector implements CompletionDetector {
 
         if (now - startTime > this.totalTimeoutMs) {
           clearDebounce()
-          console.log("[AI Chat Translator] waitForCompletion: total timeout")
+
           resolve()
           return
         }
 
         if (!element.isConnected) {
           clearDebounce()
-          console.log("[AI Chat Translator] waitForCompletion: element detached, resolving")
+
           resolve()
           return
         }
@@ -131,7 +128,7 @@ export class DebounceCompletionDetector implements CompletionDetector {
           lastContent = content
           if (content.trim()) {
             if (!hasHadContent) {
-              console.log("[AI Chat Translator] waitForCompletion: content appeared")
+
             }
             hasHadContent = true
             scheduleDebounce()

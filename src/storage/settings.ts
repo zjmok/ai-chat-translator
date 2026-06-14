@@ -30,20 +30,20 @@ export interface UniversalHTTPSettings {
 
 export interface AppSettings {
   translationMode: TranslationMode
-  nativeLanguage: Language    // 用户母语（输入时从此语言翻译，输出时翻译到此语言）
-  siteLanguage: Language      // 网站语言（输入时翻译到此语言，输出时从此语言翻译）
+  nativeLanguage: Language
+  siteLanguage: Language
   provider: string
   fallbackEnabled: boolean
-  translateVariants: boolean  // 是否翻译同一语言变体（简体/繁体/粤语）
-  theme: ThemeMode            // 主题模式：跟随系统/浅色/深色
-  takeOverSiteTheme: boolean  // 接管网站主题（切换主题时同步更改网站主题）
+  translateVariants: boolean
+  theme: ThemeMode
+  takeOverSiteTheme: boolean
 }
 
 const SETTINGS_KEY = "app-settings"
 const AI_SETTINGS_KEY = "ai-provider-settings"
 const UNIVERSAL_HTTP_SETTINGS_KEY = "universal-http-settings"
 
-export const DEFAULT_AI_PROMPT_TEMPLATE = `Translate the following text{{sourceHint}} to {{targetLang}}. Only output the translation, no explanation.
+export const DEFAULT_AI_PROMPT_TEMPLATE = `Translate the following text to {{targetLang}}. Only output the translation, no explanation.
 
 {{text}}`
 

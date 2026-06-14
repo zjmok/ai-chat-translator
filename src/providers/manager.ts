@@ -1,4 +1,4 @@
-import type { Translator, TranslateRequest, TranslateResult, TranslatorConfig, Language } from "./types"
+import type { Translator, TranslateRequest, TranslateResult, TranslatorConfig } from "./types"
 import { GoogleFreeTranslator } from "./google-free"
 import { EdgeTranslator } from "./edge"
 import { AITranslator } from "./ai"
@@ -33,22 +33,23 @@ export class TranslatorManager {
       const provider = this.providers.get(name)
       if (!provider) continue
 
-      if (!provider.isSupported(req.sourceLanguage, req.targetLanguage)) continue
+      if (!provider.isSupported(req.targetLanguage)) continue
 
       try {
+        console.log("[LF] provider-try: %s tgt=%s", name, req.targetLanguage)
         const result = await provider.translate(req)
-        console.log(`[AI Chat Translator] Provider "${name}" succeeded`)
+        console.log("[LF] provider-ok: %s detected=%s", name, result.sourceLanguage ?? "?")
         return result
       } catch (error) {
         const err = error instanceof Error ? error : new Error(String(error))
         errors.push(err)
-        console.warn(`[AI Chat Translator] Provider "${name}" failed:`, err.message)
+        console.log("[LF] provider-fail: %s err=%s", name, err.message)
         if (!this.config.fallbackEnabled) {
           throw errors[0]
         }
         const next = providerNames[providerNames.indexOf(name) + 1]
         if (next) {
-          console.warn(`[AI Chat Translator] Falling back to "${next}"`)
+          console.log("[LF] provider-fallback: %s → %s", name, next)
         }
       }
     }

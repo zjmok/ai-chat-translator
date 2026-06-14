@@ -13,7 +13,6 @@ const LANGUAGE_NAMES: Record<string, string> = {
   es: "Spanish",
   ru: "Russian",
   pt: "Portuguese",
-  auto: "the detected language",
 }
 
 function getApiBase(url: string): string {
@@ -24,28 +23,25 @@ function getApiBase(url: string): string {
   return base
 }
 
-function buildPrompt(template: string, text: string, sourceLanguage: Language, targetLanguage: Language): string {
+function buildPrompt(template: string, text: string, targetLanguage: Language): string {
   const targetLang = LANGUAGE_NAMES[targetLanguage] || targetLanguage
-  const sourceLang = LANGUAGE_NAMES[sourceLanguage] || sourceLanguage
-  const sourceHint = sourceLanguage !== "auto" ? ` from ${sourceLang}` : ""
 
   return template
     .replace(/\{\{text\}\}/g, text)
     .replace(/\{\{targetLang\}\}/g, targetLang)
-    .replace(/\{\{sourceLang\}\}/g, sourceLang)
-    .replace(/\{\{sourceHint\}\}/g, sourceHint)
+    .replace(/\{\{sourceLang\}\}/g, "")
+    .replace(/\{\{sourceHint\}\}/g, "")
 }
 
 export class AITranslator implements Translator {
   readonly name = "ai"
 
-  isSupported(source: Language, target: Language): boolean {
-    if (source === target) return false
+  isSupported(target: Language): boolean {
     return true
   }
 
   async translate(req: TranslateRequest): Promise<TranslateResult> {
-    const { text, sourceLanguage, targetLanguage } = req
+    const { text, targetLanguage } = req
     const settings = await getAIProviderSettings()
 
     if (!settings.baseUrl || !settings.apiKey || !settings.model) {
@@ -53,7 +49,9 @@ export class AITranslator implements Translator {
     }
 
     const promptTemplate = settings.promptTemplate || DEFAULT_AI_PROMPT_TEMPLATE
-    const userMessage = buildPrompt(promptTemplate, text, sourceLanguage, targetLanguage)
+    const userMessage = buildPrompt(promptTemplate, text, targetLanguage)
+
+    console.log("[LF] ai-request: model=%s tgt=%s text=%s", settings.model, targetLanguage, text.substring(0, 200))
 
     const apiBase = getApiBase(settings.baseUrl)
     const response = await fetch(`${apiBase}/chat/completions`, {
@@ -82,9 +80,10 @@ export class AITranslator implements Translator {
       throw new Error("AI translation returned empty result")
     }
 
+    console.log("[LF] ai-response: text=%s", translatedText.substring(0, 200))
+
     return {
       translatedText,
-      sourceLanguage,
       targetLanguage,
       provider: this.name,
     }

@@ -23,7 +23,7 @@ class GeminiCompletionDetector implements CompletionDetector {
       const schedule = () => {
         clear()
         debounceTimer = setTimeout(() => {
-          console.log("[AI Chat Translator] GeminiCompletionDetector: content stable")
+
           resolve()
         }, 800)
       }
@@ -32,8 +32,8 @@ class GeminiCompletionDetector implements CompletionDetector {
         const now = Date.now()
         if (!startTime) startTime = now
 
-        if (now - startTime > 45000) { clear(); console.log("[AI Chat Translator] GeminiCompletionDetector: total timeout"); resolve(); return }
-        if (!element.isConnected) { clear(); console.log("[AI Chat Translator] GeminiCompletionDetector: element detached"); resolve(); return }
+        if (now - startTime > 45000) { clear(); resolve(); return }
+        if (!element.isConnected) { clear(); resolve(); return }
 
         // Check if response footer exists (action buttons appear when complete)
         const modelResponse = element.closest("model-response")
@@ -116,7 +116,7 @@ export class GeminiAdapter implements SiteAdapter {
       // Dispatch input event so Quill/Angular detect the change
       input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }))
     }
-    console.log("[LF gemini] setInputText done, new text:", this.getInputText().substring(0, 50))
+
   }
 
   sendMessage(): void {
@@ -124,13 +124,6 @@ export class GeminiAdapter implements SiteAdapter {
       document.querySelector('[data-test-id="send-button-container"] button') ??
       document.querySelector('gem-icon-button.send-button button') ??
       document.querySelector('.send-button-container button')
-
-    console.log("[LF gemini] sendMessage:", {
-      found: !!sendButton,
-      disabled: sendButton instanceof HTMLButtonElement ? sendButton.disabled : "N/A",
-      ariaDisabled: sendButton?.getAttribute("aria-disabled"),
-    })
-
     if (sendButton instanceof HTMLButtonElement && !sendButton.disabled) {
       sendButton.click()
     } else if (sendButton) {
@@ -162,7 +155,7 @@ export class GeminiAdapter implements SiteAdapter {
     return markdownEl.textContent ?? ""
   }
 
-  // No getCopyButton — clicking the copy button triggers Gemini's
+  // No getCopyButton �?clicking the copy button triggers Gemini's
   // "Copied to clipboard" toast. Use htmlToMarkdown fallback instead.
 
   isTranslated(element: Element): boolean {
@@ -205,7 +198,7 @@ export class GeminiAdapter implements SiteAdapter {
    * Gemini's Angular re-renders DOM when model-response appears,
    * destroying any overlay inserted in user-query.
    * Solution: buffer user messages and only emit them when the
-   * assistant response is detected — by then the DOM is stable.
+   * assistant response is detected �?by then the DOM is stable.
    */
   observeMessages(
     callback: (element: Element, role: "user" | "assistant") => void
@@ -221,7 +214,7 @@ export class GeminiAdapter implements SiteAdapter {
             : node.querySelector?.("user-query")
 
           if (userMsg && !userMsg.querySelector(".lf-translation-overlay")) {
-            console.log("[LF gemini] User message buffered, waiting for response")
+
             this.pendingUserMessages.push(userMsg)
           }
 
@@ -233,7 +226,6 @@ export class GeminiAdapter implements SiteAdapter {
               : null
 
           if (modelMsg && !this.isTranslated(modelMsg)) {
-            console.log("[LF gemini] Model message detected, emitting buffered user messages + assistant")
 
             // Emit all buffered user messages first
             const pending = this.pendingUserMessages.splice(0)
@@ -254,12 +246,6 @@ export class GeminiAdapter implements SiteAdapter {
       document.querySelector(".conversation-container") ??
       document.querySelector("main") ??
       document.body
-
-    console.log(
-      "[LF gemini] Observing messages in:",
-      conversationContainer.tagName,
-      conversationContainer.className?.substring(0, 50)
-    )
 
     observer.observe(conversationContainer, {
       childList: true,

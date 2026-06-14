@@ -12,7 +12,8 @@ import { getLangLabel } from "./utils/lang"
 import type { Language } from "./providers/types"
 import { normalizeLanguage, getLanguageGroup } from "./providers/types"
 import { onUrlChange } from "./utils/navigation"
-import { ExtractorChain, NativeCopyExtractor, HtmlMarkdownExtractor, PlainTextExtractor } from "./utils/extractor"
+import { ExtractorChain, HtmlMarkdownExtractor, PlainTextExtractor } from "./utils/extractor"
+import { MESSAGE_ID_ATTR } from "./adapters/constants"
 import { TranslationManager } from "./translation/manager"
 import "./utils/overlay.css"
 
@@ -41,10 +42,6 @@ function setSendButtonLoading(loading: boolean): void {
   }
 }
 
-/**
- * Insert a translation overlay using the adapter's custom method if available,
- * otherwise fall back to the default insertTranslationOverlay.
- */
 function insertOverlay(element: Element, overlay: HTMLElement, role: "user" | "assistant"): void {
   if (adapter?.insertOverlay) {
     adapter.insertOverlay(element, overlay, role)
@@ -53,10 +50,6 @@ function insertOverlay(element: Element, overlay: HTMLElement, role: "user" | "a
   }
 }
 
-/**
- * Create and show a confirmation modal for semi-auto mode
- * Returns the edited text if confirmed, or null if cancelled
- */
 function showTranslationConfirmModal(
   originalText: string,
   translatedText: string,
@@ -92,18 +85,15 @@ function showTranslationConfirmModal(
       </div>
     `
 
-    // Original: pre-wrap plain text only
     const originalPre = modal.querySelector(".lf-confirm-original-pre")!
     originalPre.textContent = originalText
 
-    // Translated: textarea for editing
     const textarea = modal.querySelector(".lf-confirm-textarea") as HTMLTextAreaElement
     textarea.value = translatedText
 
     overlay.appendChild(modal)
     document.body.appendChild(overlay)
 
-    // Auto-focus modal so keydown events are captured immediately
     modal.setAttribute("tabindex", "-1")
     modal.focus()
 
@@ -173,63 +163,37 @@ function detectAdapter(): SiteAdapter | null {
   return null
 }
 
-/**
- * Translate user input text using Markdown AST.
- * Only text nodes are translated; code, links, etc. are preserved.
- */
-async function translateInputText(text: string, source: Language, target: Language): Promise<{ translated: string; cacheKey: string }> {
+async function translateInputText(text: string, target: Language): Promise<{ translated: string; cacheKey: string }> {
   if (!translationManager) throw new Error("TranslationManager not initialized")
 
-  console.log("[LF input] translateInputText:", {
-    source,
-    target,
-    inputLen: text.length,
-    inputPreview: text.substring(0, 200),
-  })
+  console.log("[LF] translate-input: tgt=%s text=%s", target, text.substring(0, 200))
 
   let cacheKey = ""
 
   const translated = await translateMarkdown(text, async (texts) => {
-    console.log("[LF input] translateMarkdown callback:", {
-      textCount: texts.length,
-      texts: texts.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
-    })
-
     cacheKey = texts.join("\n")
-
-    const { translations } = await translationManager!.translateBatch(texts, source, target)
-
-    console.log("[LF input] translateBatch result:", {
-      count: translations.length,
-      expected: texts.length,
-      results: translations.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
-    })
-
+    const { translations } = await translationManager!.translateBatch(texts, target)
     return translations
   })
 
-  console.log("[LF input] translateInputText result:", {
-    outputLen: translated.length,
-    outputPreview: translated.substring(0, 200),
-  })
-
+  console.log("[LF] translate-input done: tgt=%s result=%s", target, translated.substring(0, 200))
   return { translated, cacheKey }
 }
 
 async function handleInputTranslation(inputText: string): Promise<void> {
   if (!adapter || isTranslatingInput) {
-    console.log("[AI Chat Translator] handleInputTranslation skipped:", { adapter: !!adapter, isTranslatingInput })
+    console.log("[LF] input-skip: adapter=%s locked=%s", !!adapter, isTranslatingInput)
     return
   }
 
   if (!inputText.trim()) {
-    console.log("[AI Chat Translator] Input text is empty, sending original")
+    console.log("[LF] input-empty: sending original")
     adapter.sendMessage()
     return
   }
 
   const settings = await getSettings()
-  console.log("[AI Chat Translator] Translating:", { native: settings.nativeLanguage, site: settings.siteLanguage, mode: settings.translationMode, text: inputText.substring(0, 50) })
+  console.log("[LF] input-start: mode=%s tgt=%s text=%s", settings.translationMode, settings.siteLanguage, inputText.substring(0, 200))
 
   isTranslatingInput = true
   setSendButtonLoading(true)
@@ -240,45 +204,36 @@ async function handleInputTranslation(inputText: string): Promise<void> {
     let translationFailed = false
 
     try {
-      // Input: auto-detect source → site language
-      const result = await translateInputText(inputText, "auto", settings.siteLanguage)
+      const result = await translateInputText(inputText, settings.siteLanguage)
       translated = result.translated
       cacheKey = result.cacheKey
-      console.log("[AI Chat Translator] Translated:", translated.substring(0, 100))
+      console.log("[LF] input-translated: tgt=%s result=%s", settings.siteLanguage, translated.substring(0, 200))
     } catch (translateError) {
-      console.error("[AI Chat Translator] Translation failed:", translateError)
+      console.log("[LF] input-failed: err=%s", translateError)
       translationFailed = true
       translated = inputText
     }
 
-    // Semi-auto mode: show confirmation modal
     if (settings.translationMode === "semi-auto") {
       if (translationFailed) {
         alert("翻译失败，请检查翻译引擎设置")
       }
-      const result = await showTranslationConfirmModal(
-        inputText,
-        translated,
-        "auto",
-        settings.siteLanguage
-      )
+      const result = await showTranslationConfirmModal(inputText, translated, "auto", settings.siteLanguage)
       if (result === null) {
-        // User cancelled
+        console.log("[LF] input-cancelled")
         isTranslatingInput = false
         setSendButtonLoading(false)
         return
       }
+      console.log("[LF] input-confirm: action=%s text=%s", result.action, result.text.substring(0, 100))
       if (result.action === "send-original") {
-        // Direct send: use original text, skip cache and overlay
         lastUserOriginalText = ""
         adapter.setInputText(result.text)
       } else {
-        // Send translated: cache the translation, show overlay with original
         if (result.text.trim()) {
           await setCachedTranslation({
             originalText: cacheKey || inputText,
             translatedText: result.text,
-            sourceLanguage: "auto",
             targetLanguage: settings.siteLanguage,
             provider: translator?.getAvailableProviders()[0] ?? "unknown",
           })
@@ -286,11 +241,10 @@ async function handleInputTranslation(inputText: string): Promise<void> {
         adapter.setInputText(result.text)
       }
     } else {
-      // Auto mode: use translated text directly, cache before send
+      console.log("[LF] input-auto: sending translated")
       await setCachedTranslation({
         originalText: cacheKey || inputText,
         translatedText: translated,
-        sourceLanguage: "auto",
         targetLanguage: settings.siteLanguage,
         provider: translator?.getAvailableProviders()[0] ?? "unknown",
       })
@@ -301,8 +255,9 @@ async function handleInputTranslation(inputText: string): Promise<void> {
     isSendingByExtension = true
     adapter.sendMessage()
     isSendingByExtension = false
+    console.log("[LF] input-sent")
   } catch (error) {
-    console.error("[AI Chat Translator] Input translation failed:", error)
+    console.log("[LF] input-error: %s", error)
     isSendingByExtension = true
     adapter.sendMessage()
     isSendingByExtension = false
@@ -318,99 +273,93 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
   const settings = await getSettings()
   if (settings.translationMode === "off") return
 
-  const messageId = adapter.getMessageId(element)
+  console.log("[LF] output-start: retry=%s", retry)
 
-  console.log("[AI Chat Translator] handleOutputTranslation:", { messageId })
+  let currentElement = element
+  if (retry) {
+    const oldMsgId = element.getAttribute(MESSAGE_ID_ATTR)
+    if (oldMsgId) {
+      const freshEl = document.querySelector(`[${MESSAGE_ID_ATTR}="${oldMsgId}"]`)
+      if (freshEl && freshEl.isConnected) {
+        currentElement = freshEl
+        console.log("[LF] output-retry: element-refreshed-by-attr")
+      }
+    }
+    if (!currentElement.isConnected) {
+      const responseEls = adapter.getResponseElements()
+      const match = responseEls.find(el => el.getAttribute(MESSAGE_ID_ATTR) === element.getAttribute(MESSAGE_ID_ATTR))
+      if (match) {
+        currentElement = match
+        console.log("[LF] output-retry: element-refreshed-by-query")
+      } else {
+        console.log("[LF] output-retry: element-gone")
+        return
+      }
+    }
+  }
 
-  if (!retry && adapter.isTranslated(element)) {
-    console.log("[AI Chat Translator] Output already translated, skipping")
+  const messageId = adapter.getMessageId(currentElement)
+  if (!retry && adapter.isTranslated(currentElement)) {
+    console.log("[LF] output-skip: already-translated msgId=%s", messageId)
     return
   }
 
-  await completionDetector.waitForCompletion(
-    element,
-    () => adapter!.getResponseText(element)
-  )
+  if (!retry) {
+    console.log("[LF] output-wait-completion: msgId=%s", messageId)
+    await completionDetector.waitForCompletion(
+      currentElement,
+      () => adapter!.getResponseText(currentElement)
+    )
+    console.log("[LF] output-complete: msgId=%s", messageId)
+  }
 
-  const finalText = adapter.getResponseText(element)
-  console.log("[LF output] getResponseText:", {
-    messageId,
-    textLen: finalText.length,
-    textPreview: finalText.substring(0, 200),
-  })
+  const finalText = adapter.getResponseText(currentElement)
+  console.log("[LF] output-raw: msgId=%s text=%s", messageId, finalText.substring(0, 300))
 
   if (!finalText.trim()) {
-    console.log("[LF output] Empty or detached element, skipping")
+    console.log("[LF] output-raw-empty: msgId=%s", messageId)
     return
   }
 
   try {
-    // Flow: Get Markdown → Markdown AST translate → Markdown → HTML (Marked)
-    // Uses ExtractorChain: NativeCopy → HtmlMarkdown → PlainText
     const extractorChain = new ExtractorChain(
       [
-        new NativeCopyExtractor(el => adapter.getCopyButton?.(el) ?? null),
         new HtmlMarkdownExtractor(el => adapter.getResponseHTML(el)),
         new PlainTextExtractor(el => adapter.getResponseText(el)),
       ],
       el => adapter.getResponseText(el),
     )
-    const markdownText = await extractorChain.extract(element)
-    console.log("[LF output] step0 - extracted markdown:", {
-      len: markdownText.length,
-      preview: markdownText.substring(0, 300),
-    })
+    const markdownText = await extractorChain.extract(currentElement)
+    console.log("[LF] output-markdown: msgId=%s text=%s", messageId, markdownText.substring(0, 300))
 
-    // Use Markdown AST: translate only text nodes, structure is preserved
-    let detectedSourceLang: string = "en"
+    let detectedSourceLang: string | undefined
     const translatedMarkdown = await translateMarkdown(markdownText, async (texts) => {
-      console.log("[LF output] translateMarkdown callback:", {
-        textCount: texts.length,
-        texts: texts.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
-      })
-
       const { translations, detectedSourceLang: detected } = await translationManager!.translateBatch(
-        texts, "auto", settings.nativeLanguage, retry,
+        texts, settings.nativeLanguage, retry,
       )
-      detectedSourceLang = detected
-
-      console.log("[LF output] translateBatch result:", {
-        count: translations.length,
-        expected: texts.length,
-        results: translations.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
-      })
-
+      if (detected) detectedSourceLang = detected
       return translations
     })
 
-    console.log("[LF output] step8 - translatedMarkdown:", {
-      len: translatedMarkdown.length,
-      preview: translatedMarkdown.substring(0, 300),
-      detectedSourceLang,
-    })
+    console.log("[LF] output-translated: msgId=%s detected=%s tgt=%s text=%s", messageId, detectedSourceLang ?? "auto", settings.nativeLanguage, translatedMarkdown.substring(0, 300))
 
-    const detectedLang = normalizeLanguage(detectedSourceLang)
-    if (detectedLang === settings.nativeLanguage) {
-      console.log("[LF output] Skip: detected language matches native language", { detected: detectedLang, native: settings.nativeLanguage })
-      adapter.markTranslated(element, messageId)
-      return
-    }
-    if (!settings.translateVariants && getLanguageGroup(detectedLang) === getLanguageGroup(settings.nativeLanguage)) {
-      console.log("[LF output] Skip: language variant group matches", { detected: detectedLang, native: settings.nativeLanguage, group: getLanguageGroup(detectedLang) })
-      adapter.markTranslated(element, messageId)
-      return
+    if (!retry && detectedSourceLang) {
+      const detectedLang = normalizeLanguage(detectedSourceLang)
+      if (detectedLang === settings.nativeLanguage) {
+        console.log("[LF] output-skip: detected=%s equals native=%s", detectedLang, settings.nativeLanguage)
+        adapter.markTranslated(currentElement, messageId)
+        return
+      }
+      if (!settings.translateVariants && getLanguageGroup(detectedLang) === getLanguageGroup(settings.nativeLanguage)) {
+        console.log("[LF] output-skip: variant-group detected=%s native=%s", getLanguageGroup(detectedLang), getLanguageGroup(settings.nativeLanguage))
+        adapter.markTranslated(currentElement, messageId)
+        return
+      }
     }
 
-    console.log("[LF output] step9 - creating overlay:", {
-      detected: detectedLang,
-      native: settings.nativeLanguage,
-      translatedMarkdownLen: translatedMarkdown.length,
-      translatedMarkdownPreview: translatedMarkdown.substring(0, 200),
-    })
-
-    const originalHTML = adapter.getResponseHTML(element)
+    const originalHTML = adapter.getResponseHTML(currentElement)
     const overlay = createTranslationOverlay({
-      sourceLanguage: detectedSourceLang,
+      sourceLanguage: detectedSourceLang as Language | undefined,
       targetLanguage: settings.nativeLanguage,
       translatedText: translatedMarkdown,
       originalText: markdownText,
@@ -418,15 +367,16 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
     })
 
     overlay.addEventListener("lf-retry", () => {
-      handleOutputTranslation(element, true)
+      handleOutputTranslation(currentElement, true)
     })
 
-    insertOverlay(element, overlay, "assistant")
-    adapter.markTranslated(element, messageId)
-    console.log("[LF output] overlay inserted successfully")
+    insertOverlay(currentElement, overlay, "assistant")
+    adapter.markTranslated(currentElement, messageId)
+    console.log("[LF] output-overlay-inserted: msgId=%s", messageId)
+
   } catch (error) {
-    console.error("[LF output] translation failed:", error)
-    const originalHTML = adapter?.getResponseHTML(element) ?? ""
+    console.log("[LF] output-failed: msgId=%s err=%s", messageId, error)
+    const originalHTML = adapter?.getResponseHTML(currentElement) ?? ""
     const overlay = createTranslationOverlay({
       sourceLanguage: settings.siteLanguage,
       targetLanguage: settings.nativeLanguage,
@@ -435,10 +385,10 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
       failed: true,
     })
     overlay.addEventListener("lf-retry", () => {
-      handleOutputTranslation(element, true)
+      handleOutputTranslation(currentElement, true)
     })
-    insertOverlay(element, overlay, "assistant")
-    adapter.markTranslated(element, messageId)
+    insertOverlay(currentElement, overlay, "assistant")
+    adapter.markTranslated(currentElement, messageId)
   }
 }
 
@@ -447,14 +397,13 @@ function hookInputEvents(): void {
 
   const inputElement = adapter.getInputElement()
   if (!inputElement) {
-    console.log("[AI Chat Translator] Input element not found, retrying in 1s...")
+    console.log("[LF] hook-input: element-not-found, retrying...")
     setTimeout(hookInputEvents, 1000)
     return
   }
 
-  console.log("[AI Chat Translator] Input element found:", inputElement.tagName, inputElement.id)
+  console.log("[LF] hook-input: element=%s", inputElement.tagName)
 
-  // Intercept at document level (capture phase) to beat React's delegated listeners.
   document.addEventListener("keydown", async (e: Event) => {
     const ke = e as KeyboardEvent
     if (ke.key !== "Enter" || ke.shiftKey || ke.isComposing) return
@@ -464,8 +413,7 @@ function hookInputEvents(): void {
     if (!input || (target !== input && !input.contains(target))) return
 
     const inputText = adapter!.getInputText()
-    console.log("[LF input] raw getInputText:", JSON.stringify(inputText))
-    console.log("[LF input] raw newlines:", [...inputText].filter(c => c === '\n').length, "chars:", inputText.length)
+    console.log("[LF] input-enter: text=%s", inputText.substring(0, 200))
 
     ke.preventDefault()
     ke.stopPropagation()
@@ -487,11 +435,12 @@ function hookSendButton(): void {
   const sendButton = adapter?.getSendButton()
 
   if (!sendButton) {
+    console.log("[LF] hook-sendbtn: not-found, retrying...")
     setTimeout(hookSendButton, 1000)
     return
   }
 
-  console.log("[AI Chat Translator] Send button hooked")
+  console.log("[LF] hook-sendbtn: found")
 
   document.addEventListener("click", async (e: Event) => {
     if (isSendingByExtension) return
@@ -501,8 +450,7 @@ function hookSendButton(): void {
     if (!btn || (target !== btn && !btn.contains(target))) return
 
     const inputText = adapter!.getInputText()
-    console.log("[LF input] raw getInputText (send btn):", JSON.stringify(inputText))
-    console.log("[LF input] raw newlines:", [...inputText].filter(c => c === '\n').length, "chars:", inputText.length)
+    console.log("[LF] input-sendbtn: text=%s", inputText.substring(0, 200))
 
     e.preventDefault()
     e.stopPropagation()
@@ -526,22 +474,20 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
   const settings = await getSettings()
   if (settings.translationMode === "off") return
 
-  // Skip if already has overlay
   if (element.querySelector(".lf-translation-overlay")) return
 
-  // Try lastUserOriginalText first (for current session messages)
   let originalText = lastUserOriginalText || null
 
-  // Fall back to cache lookup (for messages after reload)
   if (!originalText) {
     const translatedText = element.textContent?.trim()
     if (!translatedText || translatedText.length < 2) return
     originalText = await findOriginalByTranslated(translatedText)
+    if (originalText) console.log("[LF] user-msg: found-from-cache text=%s", originalText.substring(0, 200))
+  } else {
+    console.log("[LF] user-msg: from-session text=%s", originalText.substring(0, 200))
   }
 
   if (!originalText) return
-
-  console.log("[AI Chat Translator] handleUserMessageTranslation:", originalText.substring(0, 50))
 
   try {
     const overlay = createTranslationOverlay({
@@ -552,11 +498,11 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
     })
 
     insertOverlay(element, overlay, "user")
+    console.log("[LF] user-msg-overlay-inserted")
 
-    // Clear after use
     lastUserOriginalText = ""
   } catch (error) {
-    console.error("[AI Chat Translator] User message translation failed:", error)
+    console.log("[LF] user-msg-error: %s", error)
   }
 }
 
@@ -565,8 +511,10 @@ function observeResponses(): () => void {
 
   return adapter.observeMessages((element, role) => {
     if (role === "assistant") {
+      console.log("[LF] observe: new-assistant-message")
       handleOutputTranslation(element)
     } else if (role === "user") {
+      console.log("[LF] observe: new-user-message")
       handleUserMessageTranslation(element)
     }
   })
@@ -575,19 +523,19 @@ function observeResponses(): () => void {
 async function processExistingMessages(): Promise<void> {
   if (!adapter) return
 
-  // Process assistant messages
   const elements = adapter.getResponseElements()
+  console.log("[LF] process-existing: found=%d assistant-messages", elements.length)
   for (const element of elements) {
     if (!adapter.isTranslated(element)) {
       await handleOutputTranslation(element)
     }
   }
 
-  // Process user messages - insert overlay from cache
   const settings = await getSettings()
   if (settings.translationMode === "off") return
 
   const userBubbles = adapter?.getUserMessageElements() ?? []
+  console.log("[LF] process-existing: found=%d user-messages", userBubbles.length)
   for (const bubble of userBubbles) {
     await handleUserMessageTranslation(bubble)
   }
@@ -608,36 +556,30 @@ function applyTheme(themeMode: ThemeMode, takeOverSiteTheme: boolean = true): vo
   currentThemeMode = themeMode
   currentTakeOverSiteTheme = takeOverSiteTheme
 
-  // Remove previous system theme listener
   if (systemThemeMediaQuery && systemThemeHandler) {
     systemThemeMediaQuery.removeEventListener("change", systemThemeHandler)
     systemThemeMediaQuery = null
     systemThemeHandler = null
   }
 
-  // Remove previous theme observer
   if (unobserveTheme) {
     unobserveTheme()
     unobserveTheme = null
   }
 
   const theme = themeMode === "system" ? getSystemTheme() : themeMode
-  console.log("[AI Chat Translator] Applying theme:", theme, "takeOver:", takeOverSiteTheme)
 
-  // Always apply lf-dark class for overlay CSS variables
   document.documentElement.classList.toggle("lf-dark", theme === "dark")
 
-  // Only set site theme if takeOverSiteTheme is true and adapter supports it
   if (takeOverSiteTheme && adapter?.setTheme) {
     adapter.setTheme(theme)
   }
 
-  // Listen for system theme changes if mode is "system"
   if (themeMode === "system") {
     systemThemeMediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
     systemThemeHandler = (e: MediaQueryListEvent) => {
       const newTheme = e.matches ? "dark" : "light"
-      console.log("[AI Chat Translator] System theme changed:", newTheme)
+      console.log("[LF] theme-system-change: new=%s", newTheme)
       document.documentElement.classList.toggle("lf-dark", e.matches)
       if (currentTakeOverSiteTheme) {
         adapter?.setTheme?.(newTheme)
@@ -646,15 +588,11 @@ function applyTheme(themeMode: ThemeMode, takeOverSiteTheme: boolean = true): vo
     systemThemeMediaQuery.addEventListener("change", systemThemeHandler)
   }
 
-  // Watch for theme being overridden by the site using adapter's observeTheme
-  // Only re-apply if takeOverSiteTheme is true
   if (takeOverSiteTheme && adapter.observeTheme) {
     unobserveTheme = adapter.observeTheme((siteTheme) => {
       const expectedTheme = currentThemeMode === "system" ? getSystemTheme() : currentThemeMode
-
-      // If theme was changed by the site, re-apply our setting
       if (siteTheme !== expectedTheme) {
-        console.log("[AI Chat Translator] Theme overridden by site, re-applying:", expectedTheme)
+        console.log("[LF] theme-override-detected: site=%s expected=%s reapplying", siteTheme, expectedTheme)
         adapter?.setTheme?.(expectedTheme)
         document.documentElement.classList.toggle("lf-dark", expectedTheme === "dark")
       }
@@ -665,9 +603,11 @@ function applyTheme(themeMode: ThemeMode, takeOverSiteTheme: boolean = true): vo
 async function init(): Promise<void> {
   adapter = detectAdapter()
   if (!adapter) {
-    console.log("[AI Chat Translator] No matching site adapter found")
+    console.log("[LF] init: no-adapter-match")
     return
   }
+
+  console.log("[LF] init: adapter=%s", adapter.name)
 
   const settings = await getSettings()
   const allProviders = ["edge", "google-free", "ai", "universal-http"]
@@ -678,23 +618,18 @@ async function init(): Promise<void> {
     fallbackEnabled: settings.fallbackEnabled,
   })
   translationManager = new TranslationManager(translator)
+  console.log("[LF] init: provider=%s fallback=%s", primaryProvider, settings.fallbackEnabled)
 
   completionDetector = adapter.createCompletionDetector()
-
-  console.log(`[AI Chat Translator] Initialized for ${adapter.name}`)
-
-  // Apply theme
   applyTheme(settings.theme, settings.takeOverSiteTheme)
 
-  // Watch for settings changes from popup
   storage.watch({
     "app-settings": (change) => {
       const oldVal = { provider: "", fallbackEnabled: true, theme: "system" as ThemeMode, takeOverSiteTheme: true, ...change.oldValue }
       const newVal = { provider: "", fallbackEnabled: true, theme: "system" as ThemeMode, takeOverSiteTheme: true, ...change.newValue }
 
-      // Provider changes
       if (newVal.provider !== oldVal.provider || newVal.fallbackEnabled !== oldVal.fallbackEnabled) {
-        console.log("[AI Chat Translator] Provider settings changed, re-creating translator")
+        console.log("[LF] settings-change: provider=%s fallback=%s", newVal.provider, newVal.fallbackEnabled)
         const allProviders = ["edge", "google-free", "ai", "universal-http"]
         const primaryProvider = newVal.provider
         const fallbackProviders = allProviders.filter((p) => p !== primaryProvider)
@@ -703,18 +638,17 @@ async function init(): Promise<void> {
           fallbackEnabled: newVal.fallbackEnabled,
         })
         translationManager = new TranslationManager(translator)
-        console.log(`[AI Chat Translator] Translator re-created with provider: ${primaryProvider}`)
       }
 
-      // Theme changes
       if (newVal.theme !== oldVal.theme || newVal.takeOverSiteTheme !== oldVal.takeOverSiteTheme) {
-        console.log("[AI Chat Translator] Theme changed:", newVal.theme, "takeOver:", newVal.takeOverSiteTheme)
+        console.log("[LF] settings-change: theme=%s takeOver=%s", newVal.theme, newVal.takeOverSiteTheme)
         applyTheme(newVal.theme, newVal.takeOverSiteTheme)
       }
     }
   })
 
   const startHooks = () => {
+    console.log("[LF] start-hooks")
     hookInputEvents()
     if (unobserveResponses) unobserveResponses()
     unobserveResponses = observeResponses()
@@ -727,23 +661,21 @@ async function init(): Promise<void> {
     startHooks()
   }
 
-  // Re-hook on SPA navigation
   onUrlChange(() => {
-    console.log("[AI Chat Translator] SPA navigation detected, re-hooking...")
+    console.log("[LF] spa-nav: re-hooking...")
     setTimeout(startHooks, 1500)
   })
 
-  // Listen for clear-cache message from popup
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message.type === "clear-cache") {
       clearCache().then(() => {
-        console.log("[AI Chat Translator] Cache cleared via popup")
+        console.log("[LF] cache-cleared: from-popup")
         sendResponse({ success: true })
       }).catch((err) => {
-        console.error("[AI Chat Translator] Failed to clear cache:", err)
+        console.log("[LF] cache-clear-error: %s", err)
         sendResponse({ success: false, error: String(err) })
       })
-      return true // keep message channel open for async response
+      return true
     }
   })
 }

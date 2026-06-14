@@ -33,7 +33,7 @@ export class DebounceDetector implements CompletionDetector {
       const scheduleDebounce = () => {
         clearDebounce()
         debounceTimer = setTimeout(() => {
-          console.log("[AI Chat Translator] waitForCompletion: content stable")
+
           resolve()
         }, this.debounceMs)
       }
@@ -44,14 +44,14 @@ export class DebounceDetector implements CompletionDetector {
 
         if (now - startTime > this.totalTimeoutMs) {
           clearDebounce()
-          console.log("[AI Chat Translator] waitForCompletion: total timeout")
+
           resolve()
           return
         }
 
         if (!element.isConnected) {
           clearDebounce()
-          console.log("[AI Chat Translator] waitForCompletion: element detached, resolving")
+
           resolve()
           return
         }
@@ -62,7 +62,7 @@ export class DebounceDetector implements CompletionDetector {
           lastContent = content
           if (content.trim()) {
             if (!hasHadContent) {
-              console.log("[AI Chat Translator] waitForCompletion: content appeared")
+
             }
             hasHadContent = true
             scheduleDebounce()
@@ -105,7 +105,7 @@ export class ClaudeCompletionDetector implements CompletionDetector {
       const schedule = () => {
         clear()
         debounceTimer = setTimeout(() => {
-          console.log("[AI Chat Translator] ClaudeCompletionDetector: content stable")
+
           resolve()
         }, 800)
       }
@@ -114,8 +114,8 @@ export class ClaudeCompletionDetector implements CompletionDetector {
         const now = Date.now()
         if (!startTime) startTime = now
 
-        if (now - startTime > 45000) { clear(); console.log("[AI Chat Translator] ClaudeCompletionDetector: total timeout"); resolve(); return }
-        if (!element.isConnected) { clear(); console.log("[AI Chat Translator] ClaudeCompletionDetector: element detached"); resolve(); return }
+        if (now - startTime > 45000) { clear(); resolve(); return }
+        if (!element.isConnected) { clear(); resolve(); return }
 
         // Check if send button is disabled (still generating)
         const sendBtn = document.querySelector('button[aria-label="Send message"]')
@@ -169,7 +169,7 @@ export class GeminiCompletionDetector implements CompletionDetector {
       const schedule = () => {
         clear()
         debounceTimer = setTimeout(() => {
-          console.log("[AI Chat Translator] GeminiCompletionDetector: content stable")
+
           resolve()
         }, 800)
       }
@@ -178,8 +178,8 @@ export class GeminiCompletionDetector implements CompletionDetector {
         const now = Date.now()
         if (!startTime) startTime = now
 
-        if (now - startTime > 45000) { clear(); console.log("[AI Chat Translator] GeminiCompletionDetector: total timeout"); resolve(); return }
-        if (!element.isConnected) { clear(); console.log("[AI Chat Translator] GeminiCompletionDetector: element detached"); resolve(); return }
+        if (now - startTime > 45000) { clear(); resolve(); return }
+        if (!element.isConnected) { clear(); resolve(); return }
 
         // Check if response footer exists (action buttons appear when complete)
         const modelResponse = element.closest("model-response")
@@ -231,7 +231,7 @@ export class ChatGPTCompletionDetector implements CompletionDetector {
       const schedule = () => {
         clear()
         debounceTimer = setTimeout(() => {
-          console.log("[AI Chat Translator] ChatGPTCompletionDetector: content stable")
+
           resolve()
         }, 800)
       }
@@ -240,8 +240,8 @@ export class ChatGPTCompletionDetector implements CompletionDetector {
         const now = Date.now()
         if (!startTime) startTime = now
 
-        if (now - startTime > 45000) { clear(); console.log("[AI Chat Translator] ChatGPTCompletionDetector: total timeout"); resolve(); return }
-        if (!element.isConnected) { clear(); console.log("[AI Chat Translator] ChatGPTCompletionDetector: element detached"); resolve(); return }
+        if (now - startTime > 45000) { clear(); resolve(); return }
+        if (!element.isConnected) { clear(); resolve(); return }
 
         const content = getContent()
 
@@ -253,7 +253,7 @@ export class ChatGPTCompletionDetector implements CompletionDetector {
             requestAnimationFrame(poll)
             return
           }
-          console.log("[AI Chat Translator] ChatGPTCompletionDetector: stop button gone, scheduling debounce")
+
           schedule()
         }
 

@@ -207,9 +207,9 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
                 onChange={(e) => update({ promptTemplate: e.target.value })}
                 style={{ ...inputStyle, minHeight: 80, resize: "vertical", fontFamily: "monospace", fontSize: 12 }}
               />
-              <div style={{ fontSize: 11, color: mutedColor, marginTop: 4, lineHeight: 1.5 }}>
-                 可用变量: {"{{text}}"} 原文, {"{{sourceLang}}"} 源语言, {"{{targetLang}}"} 目标语言, {"{{sourceHint}}"} 源语言提示（非 auto 时生成 " from {"{{sourceLang}}"}"，含前导空格）
-              </div>
+                  <div style={{ fontSize: 11, color: mutedColor, marginTop: 4, lineHeight: 1.5 }}>
+                  可用变量: {"{{text}}"} 原文, {"{{targetLang}}"} 目标语言
+                  </div>
             </div>
           )}
 
@@ -374,8 +374,8 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
                   onChange={(e) => update({ bodyTemplate: e.target.value })}
                   style={{ ...textareaStyle, minHeight: 80 }}
                 />
-                <div style={{ fontSize: 11, color: mutedColor, marginTop: 2 }}>
-                  可用变量: {"{{text}}"} 原文, {"{{sourceLang}}"} 源语言, {"{{targetLang}}"} 目标语言
+                 <div style={{ fontSize: 11, color: mutedColor, marginTop: 2 }}>
+                  可用变量: {"{{text}}"} 原文, {"{{targetLang}}"} 目标语言
                 </div>
               </div>
 

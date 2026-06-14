@@ -23,7 +23,7 @@ class ClaudeCompletionDetector implements CompletionDetector {
       const schedule = () => {
         clear()
         debounceTimer = setTimeout(() => {
-          console.log("[AI Chat Translator] ClaudeCompletionDetector: content stable")
+          console.log("[LF] claude-wait: content-stable")
           resolve()
         }, 800)
       }
@@ -32,12 +32,27 @@ class ClaudeCompletionDetector implements CompletionDetector {
         const now = Date.now()
         if (!startTime) startTime = now
 
-        if (now - startTime > 45000) { clear(); console.log("[AI Chat Translator] ClaudeCompletionDetector: total timeout"); resolve(); return }
-        if (!element.isConnected) { clear(); console.log("[AI Chat Translator] ClaudeCompletionDetector: element detached"); resolve(); return }
+        if (now - startTime > 120000) { clear(); resolve(); return }
+        if (!element.isConnected) { clear(); resolve(); return }
 
-        // Check if send button is disabled (still generating)
+        // Primary check: data-is-streaming attribute
+        // Claude sets data-is-streaming="true" while generating, "false" when done
+        const streamingEl = element.closest("[data-is-streaming]") ?? element
+        const isStreaming = streamingEl.getAttribute("data-is-streaming")
+        if (isStreaming === "true") {
+          // Still streaming, reset debounce and keep polling
+          if (debounceTimer) {
+          }
+          clear()
+          lastContent = ""
+          requestAnimationFrame(poll)
+          return
+        }
+
+        // Secondary check: send button disabled state
         const sendBtn = document.querySelector('button[aria-label="Send message"]')
-        if (sendBtn && (sendBtn.disabled || sendBtn.getAttribute("aria-disabled") === "true")) {
+        const sendBtnDisabled = sendBtn && (sendBtn.disabled || sendBtn.getAttribute("aria-disabled") === "true")
+        if (sendBtnDisabled) {
           // Still generating, reset debounce
           clear()
           lastContent = ""
@@ -45,6 +60,7 @@ class ClaudeCompletionDetector implements CompletionDetector {
           return
         }
 
+        // Streaming appears done �?use content stability debounce
         const content = getContent()
 
         if (content !== lastContent) {
@@ -52,6 +68,7 @@ class ClaudeCompletionDetector implements CompletionDetector {
           if (!content.trim()) { requestAnimationFrame(poll); return }
           schedule()
         } else if (content.trim()) {
+          // Content unchanged, keep polling to catch late updates
           requestAnimationFrame(poll)
         } else {
           requestAnimationFrame(poll)
@@ -132,32 +149,18 @@ export class ClaudeAdapter implements SiteAdapter {
   }
 
   getResponseText(element: Element): string {
-    // Get only content paragraphs, exclude tool use titles
+    // Target .standard-markdown to exclude tool-use areas
+    const markdownEl = element.querySelector(".standard-markdown")
+    if (markdownEl) {
+      return markdownEl.textContent ?? ""
+    }
+    // Fallback: get text from .font-claude-response-body paragraphs
     const paragraphs = element.querySelectorAll(".font-claude-response-body")
     if (paragraphs.length > 0) {
       return Array.from(paragraphs).map(p => p.textContent ?? "").join("\n\n")
     }
-    // Fallback: get all text from response container
     const responseEl = element.querySelector(".font-claude-response") ?? element
     return responseEl.textContent ?? ""
-  }
-
-  getCopyButton(element: Element): Element | null {
-    // DOM: div.group > div.contents > div[data-is-streaming]
-    //      div.group > div[role="group"][aria-label="Message actions"] > copy button
-    // Start from the data-is-streaming element and walk up to find the actions
-    const streamingEl = element.closest("[data-is-streaming]") ?? element
-    // Walk up to find the sibling actions row
-    let parent: Element | null = streamingEl.parentElement
-    while (parent) {
-      const actions = parent.querySelector(':scope > div[role="group"][aria-label="Message actions"]')
-      if (actions) {
-        return actions.querySelector('button[aria-label="Copy"]') ??
-          actions.querySelector('button[data-testid="action-bar-copy"]') ?? null
-      }
-      parent = parent.parentElement
-    }
-    return null
   }
 
   isTranslated(element: Element): boolean {
@@ -279,13 +282,30 @@ export class ClaudeAdapter implements SiteAdapter {
   }
 
   getResponseHTML(element: Element): string {
-    const contentParagraphs = element.querySelectorAll(".font-claude-response-body")
-    if (contentParagraphs.length > 0) {
-      return Array.from(contentParagraphs).map(p => p.outerHTML).join("\n")
-    }
-    const markdownContent = element.querySelector(".font-claude-response") ??
+    // Target .standard-markdown to get clean content excluding tool-use areas
+    // The DOM structure is: .font-claude-response > [grid] > [rows] > .standard-markdown
+    // Tool calls (like "Check product self-knowledge skill") are in sibling elements, not inside .standard-markdown
+    const markdownContent = element.querySelector(".standard-markdown") ??
+      element.querySelector(".font-claude-response") ??
       element.querySelector(".markdown") ?? element
-    return markdownContent.innerHTML ?? ""
+    let html = markdownContent.innerHTML ?? ""
+
+    // Claude-specific HTML preprocessing before Turndown conversion:
+    // 1. Remove code block language label divs
+    //    DOM: div[role="group"][aria-label="python code"] > div.text-text-500 > "python"
+    //    These labels are siblings of <pre>, Turndown would output them as plain text paragraphs
+    html = html.replace(
+      /<div[^>]*class="[^"]*text-text-500[^"]*"[^>]*>\s*\w+\s*<\/div>/gi,
+      ""
+    )
+
+    // 2. Decode HTML entities that Turndown doesn't handle
+    html = html.replace(/&quot;/g, '"')
+    html = html.replace(/&#39;/g, "'")
+    html = html.replace(/&apos;/g, "'")
+    html = html.replace(/&nbsp;/g, " ")
+
+    return html
   }
 
   getUserMessageElements(): Element[] {
