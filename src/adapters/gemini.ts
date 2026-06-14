@@ -51,6 +51,8 @@ export class GeminiAdapter implements SiteAdapter {
       input.focus()
       document.execCommand("selectAll", false)
       document.execCommand("insertText", false, text)
+      // Dispatch input event so Quill/Angular detect the change
+      input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }))
     }
     console.log("[LF gemini] setInputText done, new text:", this.getInputText().substring(0, 50))
   }

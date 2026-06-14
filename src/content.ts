@@ -1,6 +1,7 @@
 import type { SiteAdapter } from "./adapters/types"
 import { ChatGPTAdapter } from "./adapters/chatgpt"
 import { GeminiAdapter } from "./adapters/gemini"
+import { ClaudeAdapter } from "./adapters/claude"
 import { TranslatorManager } from "./providers/manager"
 import { DebounceDetector, ChatGPTCompletionDetector } from "./utils/completion"
 import { translateMarkdown } from "./utils/markdown-ast"
@@ -31,6 +32,10 @@ function getSendButton(): Element | null {
     document.querySelector('[data-test-id="send-button-container"] button') ??
     document.querySelector('.send-button-container button')
   if (geminiBtn) return geminiBtn
+
+  // Claude
+  const claudeBtn = document.querySelector('button[aria-label="Send message"]')
+  if (claudeBtn) return claudeBtn
 
   return null
 }
@@ -143,7 +148,7 @@ function showTranslationConfirmModal(
 }
 
 function detectAdapter(): SiteAdapter | null {
-  const adapters: SiteAdapter[] = [new ChatGPTAdapter(), new GeminiAdapter()]
+  const adapters: SiteAdapter[] = [new ChatGPTAdapter(), new GeminiAdapter(), new ClaudeAdapter()]
   for (const a of adapters) {
     if (a.isMatch()) return a
   }

@@ -29,6 +29,7 @@ src/
 │   ├── types.ts            # SiteAdapter 接口定义
 │   ├── chatgpt.ts          # ChatGPT 适配器
 │   ├── gemini.ts           # Gemini 适配器
+│   ├── claude.ts           # Claude 适配器
 │   └── index.ts
 ├── storage/                # 存储层
 │   ├── cache.ts            # IndexedDB 翻译缓存
@@ -104,6 +105,7 @@ npm run package  # 打包 zip
 | 多 Provider 容错 (Manager) | ✅ 完成 | 自动降级 |
 | ChatGPT 适配器 | ✅ 完成 | 输入拦截 + 输出监听 + 原生 Markdown 获取 |
 | Gemini 适配器 | ✅ 完成 | 延迟插入 + Angular 重渲染规避 + htmlToMarkdown |
+| Claude 适配器 | ✅ 完成 | TipTap ProseMirror + htmlToMarkdown |
 | Markdown AST 翻译 | ✅ 完成 | 替代正则保护方案，精准翻译 |
 | DOM TreeWalker 文本提取 | ✅ 完成 | 输入框 contenteditable 文本提取 |
 | 流式完成检测 | ✅ 完成 | 防抖 + 状态检测 + 30s 超时 |
@@ -119,7 +121,7 @@ npm run package  # 打包 zip
 | 模块 | 优先级 | 说明 |
 |------|--------|------|
 | Gemini 适配器 | 高 | ✅ 已完成 |
-| Claude 适配器 | 高 | |
+| Claude 适配器 | 高 | ✅ 已完成 |
 | AI Studio 适配器 | 高 | |
 | 双语模式 | 中 | |
 | 悬停预览 | 中 | |
