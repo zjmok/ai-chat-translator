@@ -289,4 +289,13 @@ export class ChatGPTAdapter implements SiteAdapter {
 
     return () => observer.disconnect()
   }
+
+  getTheme(): "light" | "dark" {
+    return document.documentElement.classList.contains("dark") ? "dark" : "light"
+  }
+
+  setTheme(theme: "light" | "dark"): void {
+    document.documentElement.classList.remove("light", "dark")
+    document.documentElement.classList.add(theme)
+  }
 }

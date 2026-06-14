@@ -7,7 +7,7 @@ import { DebounceDetector, ChatGPTCompletionDetector, ClaudeCompletionDetector, 
 import { translateMarkdown } from "./utils/markdown-ast"
 import { chunkText, hashText } from "./utils"
 import { getCachedTranslation, setCachedTranslation, findOriginalByTranslated } from "./storage/cache"
-import { getSettings, storage } from "./storage/settings"
+import { getSettings, storage, type ThemeMode } from "./storage/settings"
 import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown, markdownToHtml, getLangLabel } from "./utils/overlay"
 import type { Language } from "./providers/types"
 import { normalizeLanguage, getLanguageGroup } from "./providers/types"
@@ -706,6 +706,104 @@ async function processExistingMessages(): Promise<void> {
 }
 
 let unobserveResponses: (() => void) | null = null
+let systemThemeMediaQuery: MediaQueryList | null = null
+let systemThemeHandler: ((e: MediaQueryListEvent) => void) | null = null
+let themeObserver: MutationObserver | null = null
+let currentThemeMode: ThemeMode = "system"
+
+function getSystemTheme(): "light" | "dark" {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+}
+
+function getThemeElement(): Element | null {
+  if (adapter?.name === "gemini") return document.body
+  return document.documentElement
+}
+
+function getCurrentTheme(): "light" | "dark" | null {
+  const el = getThemeElement()
+  if (!el) return null
+
+  if (adapter?.name === "chatgpt") {
+    return el.classList.contains("dark") ? "dark" : "light"
+  } else if (adapter?.name === "gemini") {
+    return el.classList.contains("dark-theme") ? "dark" : "light"
+  } else if (adapter?.name === "claude") {
+    return document.documentElement.getAttribute("data-mode") === "dark" ? "dark" : "light"
+  }
+  return null
+}
+
+function applyTheme(themeMode: ThemeMode): void {
+  if (!adapter?.setTheme) return
+
+  currentThemeMode = themeMode
+
+  // Remove previous system theme listener
+  if (systemThemeMediaQuery && systemThemeHandler) {
+    systemThemeMediaQuery.removeEventListener("change", systemThemeHandler)
+    systemThemeMediaQuery = null
+    systemThemeHandler = null
+  }
+
+  // Remove previous observer
+  if (themeObserver) {
+    themeObserver.disconnect()
+    themeObserver = null
+  }
+
+  const theme = themeMode === "system" ? getSystemTheme() : themeMode
+  console.log("[AI Chat Translator] Applying theme:", theme)
+  adapter.setTheme(theme)
+
+  // Apply lf-dark class for CSS variables
+  document.documentElement.classList.toggle("lf-dark", theme === "dark")
+
+  // Listen for system theme changes if mode is "system"
+  if (themeMode === "system") {
+    systemThemeMediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
+    systemThemeHandler = (e: MediaQueryListEvent) => {
+      console.log("[AI Chat Translator] System theme changed:", e.matches ? "dark" : "light")
+      adapter?.setTheme?.(e.matches ? "dark" : "light")
+    }
+    systemThemeMediaQuery.addEventListener("change", systemThemeHandler)
+  }
+
+  // Watch for theme being overridden by the site
+  startThemeObserver()
+}
+
+function startThemeObserver(): void {
+  if (themeObserver) {
+    themeObserver.disconnect()
+  }
+
+  const target = getThemeElement()
+  if (!target) return
+
+  themeObserver = new MutationObserver(() => {
+    if (currentThemeMode === "off") return
+
+    const currentTheme = getCurrentTheme()
+    const expectedTheme = currentThemeMode === "system" ? getSystemTheme() : currentThemeMode
+
+    // If theme was changed by the site, re-apply our setting
+    if (currentTheme && currentTheme !== expectedTheme) {
+      console.log("[AI Chat Translator] Theme overridden by site, re-applying:", expectedTheme)
+      adapter?.setTheme?.(expectedTheme)
+      // Re-apply lf-dark class for CSS variables
+      document.documentElement.classList.toggle("lf-dark", expectedTheme === "dark")
+    }
+  })
+
+  // Watch for class/attribute changes
+  const config: MutationObserverInit = {
+    attributes: true,
+    attributeFilter: adapter?.name === "claude" ? ["data-mode"] : ["class"],
+  }
+
+  themeObserver.observe(target, config)
+}
 
 async function init(): Promise<void> {
   adapter = detectAdapter()
@@ -736,11 +834,16 @@ async function init(): Promise<void> {
 
   console.log(`[AI Chat Translator] Initialized for ${adapter.name}`)
 
-  // Watch for provider/failback changes from popup
+  // Apply theme
+  applyTheme(settings.theme)
+
+  // Watch for settings changes from popup
   storage.watch({
     "app-settings": (change) => {
-      const oldVal = { provider: "", fallbackEnabled: true, ...change.oldValue }
-      const newVal = { provider: "", fallbackEnabled: true, ...change.newValue }
+      const oldVal = { provider: "", fallbackEnabled: true, theme: "system" as ThemeMode, ...change.oldValue }
+      const newVal = { provider: "", fallbackEnabled: true, theme: "system" as ThemeMode, ...change.newValue }
+
+      // Provider changes
       if (newVal.provider !== oldVal.provider || newVal.fallbackEnabled !== oldVal.fallbackEnabled) {
         console.log("[AI Chat Translator] Provider settings changed, re-creating translator")
         const allProviders = ["edge", "google-free", "ai"]
@@ -751,6 +854,12 @@ async function init(): Promise<void> {
           fallbackEnabled: newVal.fallbackEnabled,
         })
         console.log(`[AI Chat Translator] Translator re-created with provider: ${primaryProvider}`)
+      }
+
+      // Theme changes
+      if (newVal.theme !== oldVal.theme) {
+        console.log("[AI Chat Translator] Theme changed:", newVal.theme)
+        applyTheme(newVal.theme)
       }
     }
   })

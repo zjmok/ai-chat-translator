@@ -261,4 +261,13 @@ export class GeminiAdapter implements SiteAdapter {
       target.after(overlay)
     }
   }
+
+  getTheme(): "light" | "dark" {
+    return document.body.classList.contains("dark-theme") ? "dark" : "light"
+  }
+
+  setTheme(theme: "light" | "dark"): void {
+    document.body.classList.remove("light-theme", "dark-theme")
+    document.body.classList.add(`${theme}-theme`)
+  }
 }

@@ -254,4 +254,17 @@ export class ClaudeAdapter implements SiteAdapter {
       target.after(overlay)
     }
   }
+
+  getTheme(): "light" | "dark" {
+    return document.documentElement.getAttribute("data-mode") === "dark" ? "dark" : "light"
+  }
+
+  setTheme(theme: "light" | "dark"): void {
+    document.documentElement.setAttribute("data-mode", theme)
+    // Also update the cds-root element
+    const cdsRoot = document.querySelector(".cds-root")
+    if (cdsRoot) {
+      cdsRoot.setAttribute("data-mode", theme)
+    }
+  }
 }

@@ -4,6 +4,7 @@ import type { Language } from "../providers/types"
 export const storage = new Storage()
 
 export type TranslationMode = "auto" | "semi-auto" | "off"
+export type ThemeMode = "system" | "light" | "dark"
 
 export interface AIProviderSettings {
   baseUrl: string
@@ -18,6 +19,7 @@ export interface AppSettings {
   provider: string
   fallbackEnabled: boolean
   translateVariants: boolean  // 是否翻译同一语言变体（简体/繁体/粤语）
+  theme: ThemeMode            // 主题模式：跟随系统/浅色/深色
 }
 
 const SETTINGS_KEY = "app-settings"
@@ -30,6 +32,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   provider: "edge",
   fallbackEnabled: true,
   translateVariants: false,
+  theme: "system",
 }
 
 const DEFAULT_AI_SETTINGS: AIProviderSettings = {

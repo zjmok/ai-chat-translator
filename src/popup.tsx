@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from "react"
-import type { AppSettings, TranslationMode, AIProviderSettings } from "./storage/settings"
+import { useEffect, useState, useCallback, useRef } from "react"
+import type { AppSettings, TranslationMode, ThemeMode, AIProviderSettings } from "./storage/settings"
 import { getSettings, saveSettings, getAIProviderSettings, saveAIProviderSettings } from "./storage/settings"
 import type { Language } from "./providers/types"
 import { fetchAIModels, testAIConnection } from "./providers/ai"
@@ -29,6 +29,12 @@ const PROVIDERS = [
   { value: "edge", label: "Edge" },
   { value: "google-free", label: "Google" },
   { value: "ai", label: "AI" },
+]
+
+const THEMES = [
+  { value: "system", label: "跟随系统" },
+  { value: "light", label: "浅色模式" },
+  { value: "dark", label: "深色模式" },
 ]
 
 function AISettingsModal({ onClose }: { onClose: () => void }) {
@@ -189,9 +195,22 @@ function AISettingsModal({ onClose }: { onClose: () => void }) {
 function IndexPopup() {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [showAISettings, setShowAISettings] = useState(false)
+  const [showThemeMenu, setShowThemeMenu] = useState(false)
+  const themeMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     getSettings().then(setSettings)
+  }, [])
+
+  // Close theme menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
+        setShowThemeMenu(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside)
+    return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
 
   if (!settings) {
@@ -204,9 +223,94 @@ function IndexPopup() {
     await saveSettings(partial)
   }
 
+  const getThemeIcon = (theme: ThemeMode) => {
+    switch (theme) {
+      case "system": return "💻"
+      case "light": return "☀️"
+      case "dark": return "🌙"
+    }
+  }
+
+  const getThemeBg = () => {
+    if (settings.theme === "dark") return "#1e1e1e"
+    if (settings.theme === "light") return "#ffffff"
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "#1e1e1e" : "#ffffff"
+  }
+
+  const getThemeText = () => {
+    if (settings.theme === "dark") return "#e0e0e0"
+    if (settings.theme === "light") return "#333333"
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "#e0e0e0" : "#333333"
+  }
+
+  const getThemeBorder = () => {
+    if (settings.theme === "dark") return "#404040"
+    if (settings.theme === "light") return "#ddd"
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "#404040" : "#ddd"
+  }
+
   return (
-    <div style={{ width: 360, padding: 16, fontFamily: "system-ui, sans-serif" }}>
-      <h2 style={{ margin: "0 0 16px 0", fontSize: 18 }}>AI Chat Translator</h2>
+    <div style={{ width: 360, padding: 16, fontFamily: "system-ui, sans-serif", background: getThemeBg(), color: getThemeText() }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+        <h2 style={{ margin: 0, fontSize: 18 }}>AI Chat Translator</h2>
+        <div ref={themeMenuRef} style={{ position: "relative" }}>
+          <button
+            onClick={() => setShowThemeMenu(!showThemeMenu)}
+            style={{
+              background: "none",
+              border: "none",
+              fontSize: 18,
+              cursor: "pointer",
+              padding: "4px 8px",
+              borderRadius: 4,
+              color: getThemeText(),
+            }}
+            title="切换主题"
+          >
+            {getThemeIcon(settings.theme)}
+          </button>
+          {showThemeMenu && (
+            <div style={{
+              position: "absolute",
+              right: 0,
+              top: "100%",
+              background: getThemeBg(),
+              border: `1px solid ${getThemeBorder()}`,
+              borderRadius: 6,
+              padding: "4px 0",
+              zIndex: 1000,
+              minWidth: 120,
+              boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+            }}>
+              {THEMES.map((t) => (
+                <button
+                  key={t.value}
+                  onClick={() => {
+                    update({ theme: t.value as ThemeMode })
+                    setShowThemeMenu(false)
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    width: "100%",
+                    padding: "8px 12px",
+                    border: "none",
+                    background: settings.theme === t.value ? (getThemeBorder()) : "none",
+                    color: getThemeText(),
+                    cursor: "pointer",
+                    fontSize: 13,
+                    textAlign: "left",
+                  }}
+                >
+                  <span>{getThemeIcon(t.value as ThemeMode)}</span>
+                  <span>{t.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
 
       <div style={{ marginBottom: 12 }}>
         <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
@@ -215,7 +319,7 @@ function IndexPopup() {
         <select
           value={settings.translationMode}
           onChange={(e) => update({ translationMode: e.target.value as TranslationMode })}
-          style={{ width: "100%", padding: 6, borderRadius: 4, border: "1px solid #ddd" }}>
+          style={{ width: "100%", padding: 6, borderRadius: 4, border: `1px solid ${getThemeBorder()}`, background: getThemeBg(), color: getThemeText() }}>
           {TRANSLATION_MODES.map((m) => (
             <option key={m.value} value={m.value}>{m.label}</option>
           ))}
@@ -230,7 +334,7 @@ function IndexPopup() {
           <select
             value={settings.nativeLanguage}
             onChange={(e) => update({ nativeLanguage: e.target.value as Language })}
-            style={{ width: "100%", padding: 6, borderRadius: 4, border: "1px solid #ddd" }}>
+            style={{ width: "100%", padding: 6, borderRadius: 4, border: `1px solid ${getThemeBorder()}`, background: getThemeBg(), color: getThemeText() }}>
             {LANGUAGES.filter((l) => l.value !== "auto").map((l) => (
               <option key={l.value} value={l.value}>{l.label}</option>
             ))}
@@ -243,7 +347,7 @@ function IndexPopup() {
           <select
             value={settings.siteLanguage}
             onChange={(e) => update({ siteLanguage: e.target.value as Language })}
-            style={{ width: "100%", padding: 6, borderRadius: 4, border: "1px solid #ddd" }}>
+            style={{ width: "100%", padding: 6, borderRadius: 4, border: `1px solid ${getThemeBorder()}`, background: getThemeBg(), color: getThemeText() }}>
             {LANGUAGES.filter((l) => l.value !== "auto").map((l) => (
               <option key={l.value} value={l.value}>{l.label}</option>
             ))}
@@ -259,7 +363,7 @@ function IndexPopup() {
           <select
             value={settings.provider}
             onChange={(e) => update({ provider: e.target.value })}
-            style={{ flex: 1, padding: 6, borderRadius: 4, border: "1px solid #ddd" }}>
+            style={{ flex: 1, padding: 6, borderRadius: 4, border: `1px solid ${getThemeBorder()}`, background: getThemeBg(), color: getThemeText() }}>
             {PROVIDERS.map((p) => (
               <option key={p.value} value={p.value}>{p.label}</option>
             ))}

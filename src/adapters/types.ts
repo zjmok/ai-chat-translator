@@ -49,4 +49,10 @@ export interface SiteAdapter {
    * Default: insert after the target element.
    */
   insertOverlay?(element: Element, overlay: HTMLElement, role: "user" | "assistant"): void
+
+  /** Get the current theme of the site */
+  getTheme?(): "light" | "dark"
+
+  /** Set the theme of the site */
+  setTheme?(theme: "light" | "dark"): void
 }
