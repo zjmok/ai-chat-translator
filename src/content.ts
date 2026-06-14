@@ -366,7 +366,9 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
     // Priority: 1) Site's native copy button (most accurate)
     //           2) htmlToMarkdown fallback (Turndown conversion)
     let markdownText: string
-    const markdownContent = element.querySelector(".markdown")
+    const markdownContent = element.querySelector(".font-claude-response") ??
+      element.querySelector(".markdown") ??
+      element
     const originalHTML = markdownContent?.innerHTML ?? ""
 
     if (adapter.getResponseMarkdown) {
@@ -463,7 +465,7 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
         await setCachedTranslation({
           originalText: chunk,
           translatedText: result.translatedText,
-          sourceLanguage: result.sourceLanguage,
+          sourceLanguage: "auto",
           targetLanguage: settings.nativeLanguage,
           provider: cacheProvider,
         })

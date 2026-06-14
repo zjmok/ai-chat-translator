@@ -121,7 +121,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     outputPreview: translatedHTML.substring(0, 200),
   })
 
-  // Translated text - plain text (always shown for input, toggleable for output)
+  // Translated text - markdown plain text (带标记的纯文本)
   const translatedPre = document.createElement("div")
   translatedPre.className = "lf-translated-pre"
   translatedPre.textContent = translatedText

@@ -76,8 +76,64 @@ export class ClaudeAdapter implements SiteAdapter {
     return responseEl.textContent ?? ""
   }
 
-  // No getResponseMarkdown — Claude's copy button may trigger side effects.
-  // Use htmlToMarkdown fallback for reliability.
+  /**
+   * Get Markdown text by intercepting the copy button's clipboard write.
+   * Claude's copy button writes clean Markdown to clipboard.
+   */
+  async getResponseMarkdown(element: Element): Promise<string> {
+    // Find the copy button in this message's action bar
+    const container = element.closest("[data-is-streaming]")?.parentElement
+    const copyButton = container?.querySelector('button[aria-label="Copy"]') ??
+      container?.querySelector('button[data-testid="action-bar-copy"]')
+
+    if (!copyButton) {
+      console.log("[LF claude] No copy button found, falling back to htmlToMarkdown")
+      return null
+    }
+
+    try {
+      let capturedText: string | null = null
+      const originalWriteText = navigator.clipboard.writeText.bind(navigator.clipboard)
+
+      const tempWriteText = async (text: string) => {
+        capturedText = text
+        return Promise.resolve()
+      }
+
+      navigator.clipboard.writeText = tempWriteText
+
+      const copyHandler = (e: ClipboardEvent) => {
+        const textData = e.clipboardData?.getData("text/plain")
+        if (textData) {
+          capturedText = textData
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }
+      document.addEventListener("copy", copyHandler, true)
+
+      copyButton.click()
+
+      await new Promise(resolve => setTimeout(resolve, 100))
+
+      navigator.clipboard.writeText = originalWriteText
+      document.removeEventListener("copy", copyHandler, true)
+
+      if (capturedText && capturedText.trim()) {
+        console.log("[LF claude] Captured markdown from copy button:", {
+          len: capturedText.length,
+          preview: capturedText.substring(0, 200),
+        })
+        return capturedText
+      }
+
+      console.log("[LF claude] Copy button did not produce text, falling back")
+      return null
+    } catch (error) {
+      console.log("[LF claude] Copy button interception failed:", error)
+      return null
+    }
+  }
 
   isTranslated(element: Element): boolean {
     return element.hasAttribute(TRANSLATED_ATTR)
