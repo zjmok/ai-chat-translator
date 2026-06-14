@@ -22,17 +22,23 @@ export class ChatGPTAdapter implements SiteAdapter {
   getInputText(): string {
     const input = this.getInputElement()
     if (!input) return ""
-    // ChatGPT contenteditable: try innerText first (respects CSS visibility),
-    // then textContent, then value for textarea
     if (input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement) {
-      return (input.value ?? "").trim()
+      return (input.value ?? "")
     }
-    // For contenteditable divs, innerText is more reliable than textContent
-    const innerText = (input as HTMLElement).innerText
-    const textContent = input.textContent
-    const result = innerText?.trim() || textContent?.trim() || ""
-    console.log("[AI Chat Translator] getInputText:", { innerText: innerText?.substring(0, 50), textContent: textContent?.substring(0, 50), result: result.substring(0, 50) })
-    return result
+    // For contenteditable divs: walk DOM children directly.
+    // Each <div>/<p> child = one line, joined by \n.
+    // This preserves the user's exact input without innerText's extra blank lines
+    // or textContent's missing newlines.
+    const lines: string[] = []
+    for (const child of input.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        const text = child.textContent || ""
+        if (text) lines.push(text)
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        lines.push((child as HTMLElement).textContent || "")
+      }
+    }
+    return lines.join("\n")
   }
 
   setInputText(text: string): void {

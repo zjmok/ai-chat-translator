@@ -126,9 +126,10 @@ function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
 /**
  * Reconstruct Markdown from modified tokens.
  * Each block-level element produces one string (possibly multiline).
- * Block-level elements are separated by blank lines.
+ * @param compact - If true, join blocks with single newline instead of blank line.
+ *                   Used when original markdown has no blank-line separation.
  */
-function tokensToMarkdown(tokens: marked.Token[]): string {
+function tokensToMarkdown(tokens: marked.Token[], compact = false): string {
   const blocks: string[] = []
 
   for (const token of tokens) {
@@ -197,7 +198,7 @@ function tokensToMarkdown(tokens: marked.Token[]): string {
     }
   }
 
-  return blocks.join("\n\n")
+  return blocks.join(compact ? "\n" : "\n\n")
 }
 
 /**
@@ -346,15 +347,84 @@ export async function translateMarkdown(
     translations: translations.map((t, i) => ({ i, text: t.substring(0, 100), len: t.length })),
   })
 
+  // Detect compact mode: if the original markdown has no blank-line-separated paragraphs,
+  // use compact join (single newline) to preserve original line spacing.
+  const compact = !markdown.includes("\n\n")
+
   // Apply translations back to tokens
   for (let i = 0; i < segments.length; i++) {
     if (i < translations.length) {
-      segments[i].replace(translations[i])
+      segments[i].replace(translations[i].trim())
     }
   }
 
-  const result = tokensToMarkdown(tokens)
+  const result = tokensToMarkdown(tokens, compact)
   console.log("[LF markdown-ast] tokensToMarkdown output:", {
+    compact,
+    len: result.length,
+    preview: result.substring(0, 200),
+  })
+
+  return result
+}
+
+/**
+ * Translate Markdown using in-place string replacement.
+ * Unlike translateMarkdown (which reconstructs from tokens via tokensToMarkdown),
+ * this replaces text segments directly in the original string,
+ * preserving all original formatting (line breaks, spacing, etc.) exactly.
+ *
+ * Use this for input translation where the result is plain text.
+ * Use translateMarkdown for output translation where the result is rendered as HTML.
+ */
+export async function translateMarkdownInPlace(
+  markdown: string,
+  translateFn: (texts: string[]) => Promise<string[]>
+): Promise<string> {
+  console.log("[LF markdown-ast] translateMarkdownInPlace input:", {
+    len: markdown.length,
+    preview: markdown.substring(0, 200),
+  })
+
+  const tokens = marked.lexer(markdown)
+  const segments = extractFromTokens(tokens)
+
+  if (segments.length === 0) {
+    console.log("[LF markdown-ast] No translatable segments found, returning original")
+    return markdown
+  }
+
+  const texts = segments.map(s => s.text)
+  console.log("[LF markdown-ast] inPlace extractFromTokens:", {
+    segmentCount: segments.length,
+    texts: texts.map((t, i) => ({ i, text: t.substring(0, 100), len: t.length })),
+  })
+
+  const translations = await translateFn(texts)
+
+  console.log("[LF markdown-ast] inPlace translateFn returned:", {
+    count: translations.length,
+    translations: translations.map((t, i) => ({ i, text: t.substring(0, 100), len: t.length })),
+  })
+
+  // In-place replacement: replace each original text with its translation
+  // directly in the original markdown string.
+  // Process in reverse order so earlier replacements don't shift positions.
+  let result = markdown
+  for (let i = segments.length - 1; i >= 0; i--) {
+    if (i < translations.length) {
+      const original = segments[i].text
+      const translated = translations[i].trim()
+      if (original !== translated) {
+        const idx = result.lastIndexOf(original)
+        if (idx !== -1) {
+          result = result.substring(0, idx) + translated + result.substring(idx + original.length)
+        }
+      }
+    }
+  }
+
+  console.log("[LF markdown-ast] inPlace result:", {
     len: result.length,
     preview: result.substring(0, 200),
   })

@@ -42,7 +42,7 @@ export function htmlToMarkdown(html: string): string {
 /**
  * Render Markdown to HTML using Marked
  */
-function markdownToHtml(markdown: string): string {
+export function markdownToHtml(markdown: string): string {
   return marked.parse(markdown, { async: false }) as string
 }
 
@@ -78,7 +78,21 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     const failNotice = document.createElement("div")
     failNotice.className = "lf-fail-notice"
     failNotice.textContent = `⚠ ${getLangLabel(sourceLanguage)} → ${getLangLabel(targetLanguage)} Translation Failed`
+
+    const retryBtn = document.createElement("button")
+    retryBtn.className = "lf-retry-btn"
+    retryBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>`
+    retryBtn.title = "重新翻译"
+    retryBtn.addEventListener("click", () => {
+      container.dispatchEvent(new CustomEvent("lf-retry", { bubbles: true }))
+    })
+
+    const actionGroup = document.createElement("div")
+    actionGroup.className = "lf-btn-action-group"
+    actionGroup.appendChild(retryBtn)
+
     container.appendChild(failNotice)
+    container.appendChild(actionGroup)
     return container
   }
 
@@ -107,16 +121,62 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     outputPreview: translatedHTML.substring(0, 200),
   })
 
-  // Translated text
+  // Translated text - plain text (always shown for input, toggleable for output)
+  const translatedPre = document.createElement("div")
+  translatedPre.className = "lf-translated-pre"
+  translatedPre.textContent = translatedText
+
+  // Translated text - markdown rendered (output only)
   const translatedDiv = document.createElement("div")
   translatedDiv.className = "lf-translated-text"
   translatedDiv.innerHTML = translatedHTML
-  container.appendChild(translatedDiv)
+
+  if (align === "right") {
+    // Input: plain text only, no markdown, no toggle
+    container.appendChild(translatedPre)
+  } else {
+    // Output: default markdown, with toggle
+    translatedPre.style.display = "none"
+
+    const btnGroup = document.createElement("div")
+    btnGroup.className = "lf-btn-group"
+
+    const preBtn = document.createElement("button")
+    preBtn.className = "lf-mode-btn lf-mode-pre"
+    preBtn.textContent = "纯文本"
+
+    const mdBtn = document.createElement("button")
+    mdBtn.className = "lf-mode-btn lf-mode-md"
+    mdBtn.textContent = "Markdown"
+    mdBtn.classList.add("lf-mode-active")
+
+    preBtn.addEventListener("click", () => {
+      translatedPre.style.display = ""
+      translatedDiv.style.display = "none"
+      preBtn.classList.add("lf-mode-active")
+      mdBtn.classList.remove("lf-mode-active")
+    })
+
+    mdBtn.addEventListener("click", () => {
+      translatedPre.style.display = "none"
+      translatedDiv.style.display = ""
+      mdBtn.classList.add("lf-mode-active")
+      preBtn.classList.remove("lf-mode-active")
+    })
+
+    btnGroup.appendChild(preBtn)
+    btnGroup.appendChild(mdBtn)
+
+    container.appendChild(btnGroup)
+    container.appendChild(translatedDiv)
+    container.appendChild(translatedPre)
+  }
 
   // Copy and retry buttons (only for left-aligned / assistant messages)
   if (align === "left") {
-    const btnGroup = document.createElement("div")
-    btnGroup.className = "lf-btn-group"
+
+    const actionGroup = document.createElement("div")
+    actionGroup.className = "lf-btn-action-group"
 
     const copyBtn = document.createElement("button")
     copyBtn.className = "lf-copy-btn"
@@ -146,9 +206,9 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
       container.dispatchEvent(new CustomEvent("lf-retry", { bubbles: true }))
     })
 
-    btnGroup.appendChild(copyBtn)
-    btnGroup.appendChild(retryBtn)
-    container.appendChild(btnGroup)
+    actionGroup.appendChild(copyBtn)
+    actionGroup.appendChild(retryBtn)
+    container.appendChild(actionGroup)
   }
 
   return container

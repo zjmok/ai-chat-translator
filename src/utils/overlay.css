@@ -2,13 +2,14 @@
 
 .lf-translation-overlay {
   margin: 8px 0;
-  padding: 10px 14px 32px;
+  padding: 10px 14px 12px;
   border-left: 3px solid #4a9eff;
   border-radius: 4px;
   background: rgba(74, 158, 255, 0.06);
   font-size: 14px;
   line-height: 1.6;
   max-width: 100%;
+  width: fit-content;
   word-wrap: break-word;
   position: relative;
 }
@@ -21,6 +22,12 @@
 }
 
 .lf-translated-text {
+  color: inherit;
+}
+
+.lf-translated-pre {
+  white-space: pre-wrap;
+  word-break: break-word;
   color: inherit;
 }
 
@@ -105,20 +112,62 @@
   font-size: 13px;
 }
 
-/* Right-aligned for user input messages - same style as left, just aligned right */
+/* Right-aligned for user input messages */
 .lf-align-right {
   border-left: none;
   border-right: 3px solid #4a9eff;
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.lf-align-right .lf-lang-tag {
   text-align: right;
 }
 
-/* Copy Button */
+/* Segmented button: 纯文本 / Markdown */
 .lf-btn-group {
-  position: absolute;
-  bottom: 6px;
-  left: 8px;
-  display: flex;
+  display: inline-flex;
+  margin-bottom: 6px;
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.lf-mode-btn {
+  padding: 1px 0;
+  width: 64px;
+  text-align: center;
+  font-size: 11px;
+  white-space: nowrap;
+  color: #666;
+  background: transparent;
+  border: none;
+  border-right: 1px solid #d0d0d0;
+  cursor: pointer;
+  transition: all 0.15s;
+  outline: none;
+}
+
+.lf-mode-btn:last-child {
+  border-right: none;
+}
+
+.lf-mode-btn:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.lf-mode-btn.lf-mode-active {
+  background: rgba(0, 0, 0, 0.12);
+  color: #222;
+}
+
+/* Action buttons: copy / retry - left aligned */
+.lf-btn-action-group {
+  display: inline-flex;
   gap: 4px;
+  margin-top: 6px;
 }
 
 .lf-copy-btn, .lf-retry-btn {
@@ -232,6 +281,84 @@
   white-space: pre-wrap;
 }
 
+.lf-confirm-view {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #333;
+  padding: 10px 12px;
+  background: #f5f5f5;
+  border-radius: 6px;
+  margin-bottom: 16px;
+  word-break: break-word;
+}
+
+.lf-confirm-original-pre,
+.lf-confirm-translated-pre {
+  white-space: pre-wrap;
+}
+
+.lf-confirm-original-md,
+.lf-confirm-translated-md {
+  /* markdown rendered - same styles as .lf-translated-text */
+}
+
+.lf-confirm-original-md p,
+.lf-confirm-translated-md p {
+  margin: 4px 0;
+}
+
+.lf-confirm-original-md ul,
+.lf-confirm-original-md ol,
+.lf-confirm-translated-md ul,
+.lf-confirm-translated-md ol {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.lf-confirm-original-md li,
+.lf-confirm-translated-md li {
+  margin: 2px 0;
+}
+
+.lf-confirm-original-md code,
+.lf-confirm-translated-md code {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 13px;
+}
+
+.lf-confirm-original-md pre,
+.lf-confirm-translated-md pre {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 8px 12px;
+  border-radius: 4px;
+  overflow-x: auto;
+  margin: 6px 0;
+}
+
+.lf-confirm-original-md table,
+.lf-confirm-translated-md table {
+  border-collapse: collapse;
+  margin: 6px 0;
+  width: 100%;
+}
+
+.lf-confirm-original-md th,
+.lf-confirm-original-md td,
+.lf-confirm-translated-md th,
+.lf-confirm-translated-md td {
+  border: 1px solid #ddd;
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.lf-confirm-original-md th,
+.lf-confirm-translated-md th {
+  background: rgba(0, 0, 0, 0.04);
+  font-weight: 600;
+}
+
 .lf-confirm-textarea {
   width: 100%;
   font-size: 14px;
@@ -330,6 +457,30 @@
     border-color: #666;
   }
 
+  .lf-translated-pre {
+    color: #e0e0e0;
+  }
+
+  /* Segmented button dark mode */
+  .lf-btn-group {
+    border-color: #555;
+  }
+
+  .lf-mode-btn {
+    color: #aaa;
+    border-right-color: #555;
+  }
+
+  .lf-mode-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ddd;
+  }
+
+  .lf-mode-btn.lf-mode-active {
+    background: rgba(255, 255, 255, 0.16);
+    color: #f0f0f0;
+  }
+
   .lf-copy-btn.lf-copied {
     color: #22c55e;
     border-color: #22c55e;
@@ -366,6 +517,31 @@
   .lf-confirm-text {
     background: #2a2a2a;
     color: #e0e0e0;
+  }
+
+  .lf-confirm-view {
+    background: #2a2a2a;
+    color: #e0e0e0;
+  }
+
+  .lf-confirm-original-md code,
+  .lf-confirm-translated-md code {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .lf-confirm-original-md pre,
+  .lf-confirm-translated-md pre {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .lf-confirm-original-md th,
+  .lf-confirm-translated-md th {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .lf-confirm-original-md td,
+  .lf-confirm-translated-md td {
+    border-color: #444;
   }
 
   .lf-confirm-textarea {

@@ -6,7 +6,7 @@ import { translateMarkdown } from "./utils/markdown-ast"
 import { chunkText, hashText } from "./utils"
 import { getCachedTranslation, setCachedTranslation } from "./storage/cache"
 import { getSettings, storage } from "./storage/settings"
-import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown, getLangLabel } from "./utils/overlay"
+import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown, markdownToHtml, getLangLabel } from "./utils/overlay"
 import type { Language } from "./providers/types"
 import { normalizeLanguage, getLanguageGroup } from "./providers/types"
 import type { CompletionDetector } from "./utils/completion"
@@ -62,12 +62,12 @@ function showTranslationConfirmModal(
       </div>
       <div class="lf-confirm-body">
         <div class="lf-confirm-label">原文</div>
-        <div class="lf-confirm-text">${originalText}</div>
+        <div class="lf-confirm-view lf-confirm-original-pre"></div>
         <div class="lf-confirm-label-row">
           <span class="lf-confirm-label">翻译</span>
           <button class="lf-btn-reset">重置</button>
         </div>
-        <textarea class="lf-confirm-textarea" rows="4">${translatedText}</textarea>
+        <textarea class="lf-confirm-textarea" rows="4"></textarea>
       </div>
       <div class="lf-confirm-footer">
         <button class="lf-btn lf-btn-send">发送</button>
@@ -75,10 +75,17 @@ function showTranslationConfirmModal(
       </div>
     `
 
+    // Original: pre-wrap plain text only
+    const originalPre = modal.querySelector(".lf-confirm-original-pre")!
+    originalPre.textContent = originalText
+
+    // Translated: textarea for editing
+    const textarea = modal.querySelector(".lf-confirm-textarea") as HTMLTextAreaElement
+    textarea.value = translatedText
+
     overlay.appendChild(modal)
     document.body.appendChild(overlay)
 
-    const textarea = modal.querySelector(".lf-confirm-textarea") as HTMLTextAreaElement
     const resetBtn = modal.querySelector(".lf-btn-reset")!
     const sendBtn = modal.querySelector(".lf-btn-send")!
     const cancelBtn = modal.querySelector(".lf-btn-cancel")!
@@ -130,7 +137,7 @@ async function translateInputText(text: string, source: Language, target: Langua
     inputPreview: text.substring(0, 200),
   })
 
-  // Use Markdown AST: only translate text nodes, structure is preserved
+  // Same pipeline as output: Markdown AST translate + tokensToMarkdown rebuild
   const translated = await translateMarkdown(text, async (texts) => {
     console.log("[LF input] translateMarkdown callback:", {
       textCount: texts.length,
@@ -520,7 +527,8 @@ function hookInputEvents(): void {
     if (!input || (target !== input && !input.contains(target))) return
 
     const inputText = adapter!.getInputText()
-    console.log("[AI Chat Translator] Enter intercepted, input:", JSON.stringify(inputText.substring(0, 100)))
+    console.log("[LF input] raw getInputText:", JSON.stringify(inputText))
+    console.log("[LF input] raw newlines:", [...inputText].filter(c => c === '\n').length, "chars:", inputText.length)
 
     ke.preventDefault()
     ke.stopPropagation()
@@ -558,7 +566,8 @@ function hookSendButton(): void {
     if (!btn || (target !== btn && !btn.contains(target))) return
 
     const inputText = adapter!.getInputText()
-    console.log("[AI Chat Translator] Send button click intercepted, input:", JSON.stringify(inputText.substring(0, 100)))
+    console.log("[LF input] raw getInputText (send btn):", JSON.stringify(inputText))
+    console.log("[LF input] raw newlines:", [...inputText].filter(c => c === '\n').length, "chars:", inputText.length)
 
     e.preventDefault()
     e.stopPropagation()
