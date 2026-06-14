@@ -28,7 +28,7 @@ export class GoogleFreeTranslator implements Translator {
     const response = await fetch(`${GOOGLE_TRANSLATE_URL}?${params}`)
 
     if (!response.ok) {
-      throw new Error(`Google Free translation failed: ${response.status} ${response.statusText}`)
+      throw new Error(`Google translation failed: ${response.status} ${response.statusText}`)
     }
 
     const data = await response.json()
@@ -44,7 +44,7 @@ export class GoogleFreeTranslator implements Translator {
     }
 
     if (!translatedText) {
-      throw new Error("Google Free translation returned empty result")
+      throw new Error("Google translation returned empty result")
     }
 
     // Detect actual source language from response

@@ -26,9 +26,9 @@ const TRANSLATION_MODES: { value: TranslationMode; label: string }[] = [
 ]
 
 const PROVIDERS = [
-  { value: "edge", label: "Edge Translator" },
-  { value: "google-free", label: "Google Free" },
-  { value: "ai", label: "AI 翻译" },
+  { value: "edge", label: "Edge" },
+  { value: "google-free", label: "Google" },
+  { value: "ai", label: "AI" },
 ]
 
 function AISettingsModal({ onClose }: { onClose: () => void }) {
@@ -107,7 +107,7 @@ function AISettingsModal({ onClose }: { onClose: () => void }) {
         fontFamily: "system-ui, sans-serif",
       }}>
         <div style={{ padding: "12px 16px", borderBottom: "1px solid #e5e5e5", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ fontSize: 15, fontWeight: 600 }}>AI 翻译设置</span>
+          <span style={{ fontSize: 15, fontWeight: 600 }}>AI 设置</span>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "#999" }}>&times;</button>
         </div>
 
