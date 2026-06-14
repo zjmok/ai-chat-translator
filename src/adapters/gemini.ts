@@ -1,7 +1,69 @@
-import type { SiteAdapter } from "./types"
+import type { SiteAdapter, CompletionDetector } from "./types"
+import { DebounceCompletionDetector } from "./types"
+import { TRANSLATED_ATTR, MESSAGE_ID_ATTR } from "./constants"
+import { insertBeforeWithReplace, insertAfterWithReplace } from "./overlay-utils"
 
-const TRANSLATED_ATTR = "data-lf-translated"
-const MESSAGE_ID_ATTR = "data-lf-msg-id"
+class GeminiCompletionDetector implements CompletionDetector {
+  private debounceDetector: DebounceCompletionDetector
+
+  constructor(debounceDetector: DebounceCompletionDetector) {
+    this.debounceDetector = debounceDetector
+  }
+
+  waitForCompletion(element: Element, getContent: () => string): Promise<void> {
+    return new Promise((resolve) => {
+      let debounceTimer: ReturnType<typeof setTimeout> | null = null
+      let startTime = 0
+      let lastContent = ""
+
+      const clear = () => {
+        if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null }
+      }
+
+      const schedule = () => {
+        clear()
+        debounceTimer = setTimeout(() => {
+          console.log("[AI Chat Translator] GeminiCompletionDetector: content stable")
+          resolve()
+        }, 800)
+      }
+
+      const poll = () => {
+        const now = Date.now()
+        if (!startTime) startTime = now
+
+        if (now - startTime > 45000) { clear(); console.log("[AI Chat Translator] GeminiCompletionDetector: total timeout"); resolve(); return }
+        if (!element.isConnected) { clear(); console.log("[AI Chat Translator] GeminiCompletionDetector: element detached"); resolve(); return }
+
+        // Check if response footer exists (action buttons appear when complete)
+        const modelResponse = element.closest("model-response")
+        const hasFooter = modelResponse?.querySelector(".response-container-footer")
+
+        if (!hasFooter) {
+          // Footer not yet rendered, response still in progress, reset debounce
+          clear()
+          lastContent = ""
+          requestAnimationFrame(poll)
+          return
+        }
+
+        const content = getContent()
+
+        if (content !== lastContent) {
+          lastContent = content
+          if (!content.trim()) { requestAnimationFrame(poll); return }
+          schedule()
+        } else if (content.trim()) {
+          requestAnimationFrame(poll)
+        } else {
+          requestAnimationFrame(poll)
+        }
+      }
+
+      poll()
+    })
+  }
+}
 
 export class GeminiAdapter implements SiteAdapter {
   readonly name = "gemini"
@@ -59,8 +121,8 @@ export class GeminiAdapter implements SiteAdapter {
 
   sendMessage(): void {
     const sendButton =
-      document.querySelector('button.send-button') ??
       document.querySelector('[data-test-id="send-button-container"] button') ??
+      document.querySelector('gem-icon-button.send-button button') ??
       document.querySelector('.send-button-container button')
 
     console.log("[LF gemini] sendMessage:", {
@@ -100,7 +162,7 @@ export class GeminiAdapter implements SiteAdapter {
     return markdownEl.textContent ?? ""
   }
 
-  // No getResponseMarkdown — clicking the copy button triggers Gemini's
+  // No getCopyButton — clicking the copy button triggers Gemini's
   // "Copied to clipboard" toast. Use htmlToMarkdown fallback instead.
 
   isTranslated(element: Element): boolean {
@@ -223,43 +285,25 @@ export class GeminiAdapter implements SiteAdapter {
       const modelResponse = element.closest("model-response")
       const footer = modelResponse?.querySelector(".response-container-footer")
       if (footer) {
-        this.insertBeforeWithReplace(footer, overlay)
+        insertBeforeWithReplace(footer, overlay)
         return
       }
       if (modelResponse) {
-        this.insertAfterWithReplace(modelResponse, overlay)
+        insertAfterWithReplace(modelResponse, overlay)
         return
       }
     } else if (role === "user") {
       const userQuery = element.closest("user-query") ?? element
       const actions = userQuery.querySelector(".luminous-actions-container")
       if (actions) {
-        this.insertBeforeWithReplace(actions, overlay)
+        insertBeforeWithReplace(actions, overlay)
         return
       }
-      this.insertAfterWithReplace(userQuery, overlay)
+      insertAfterWithReplace(userQuery, overlay)
       return
     }
 
-    this.insertAfterWithReplace(element, overlay)
-  }
-
-  private insertBeforeWithReplace(target: Element, overlay: HTMLElement): void {
-    const prev = target.previousElementSibling
-    if (prev?.classList.contains("lf-translation-overlay")) {
-      prev.replaceWith(overlay)
-    } else {
-      target.before(overlay)
-    }
-  }
-
-  private insertAfterWithReplace(target: Element, overlay: HTMLElement): void {
-    const next = target.nextElementSibling
-    if (next?.classList.contains("lf-translation-overlay")) {
-      next.replaceWith(overlay)
-    } else {
-      target.after(overlay)
-    }
+    insertAfterWithReplace(element, overlay)
   }
 
   getTheme(): "light" | "dark" {
@@ -269,5 +313,37 @@ export class GeminiAdapter implements SiteAdapter {
   setTheme(theme: "light" | "dark"): void {
     document.body.classList.remove("light-theme", "dark-theme")
     document.body.classList.add(`${theme}-theme`)
+  }
+
+  createCompletionDetector(): CompletionDetector {
+    return new GeminiCompletionDetector(new DebounceCompletionDetector())
+  }
+
+  getSendButton(): Element | null {
+    return document.querySelector('[data-test-id="send-button-container"] button') ??
+      document.querySelector('gem-icon-button.send-button button') ??
+      document.querySelector('.send-button-container button')
+  }
+
+  getResponseHTML(element: Element): string {
+    const markdownEl = element.querySelector(".markdown.markdown-main-panel") ??
+      element.querySelector(".markdown") ?? element
+    return markdownEl.innerHTML ?? ""
+  }
+
+  getUserMessageElements(): Element[] {
+    return Array.from(document.querySelectorAll("user-query"))
+  }
+
+  observeTheme(callback: (theme: "light" | "dark") => void): () => void {
+    const observer = new MutationObserver(() => {
+      const theme = document.body.classList.contains("dark-theme") ? "dark" : "light"
+      callback(theme)
+    })
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["class"],
+    })
+    return () => observer.disconnect()
   }
 }

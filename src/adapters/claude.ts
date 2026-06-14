@@ -1,7 +1,67 @@
-import type { SiteAdapter } from "./types"
+import type { SiteAdapter, CompletionDetector } from "./types"
+import { DebounceCompletionDetector } from "./types"
+import { TRANSLATED_ATTR, MESSAGE_ID_ATTR } from "./constants"
+import { insertBeforeWithReplace, insertAfterWithReplace } from "./overlay-utils"
 
-const TRANSLATED_ATTR = "data-lf-translated"
-const MESSAGE_ID_ATTR = "data-lf-msg-id"
+class ClaudeCompletionDetector implements CompletionDetector {
+  private debounceDetector: DebounceCompletionDetector
+
+  constructor(debounceDetector: DebounceCompletionDetector) {
+    this.debounceDetector = debounceDetector
+  }
+
+  waitForCompletion(element: Element, getContent: () => string): Promise<void> {
+    return new Promise((resolve) => {
+      let debounceTimer: ReturnType<typeof setTimeout> | null = null
+      let startTime = 0
+      let lastContent = ""
+
+      const clear = () => {
+        if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null }
+      }
+
+      const schedule = () => {
+        clear()
+        debounceTimer = setTimeout(() => {
+          console.log("[AI Chat Translator] ClaudeCompletionDetector: content stable")
+          resolve()
+        }, 800)
+      }
+
+      const poll = () => {
+        const now = Date.now()
+        if (!startTime) startTime = now
+
+        if (now - startTime > 45000) { clear(); console.log("[AI Chat Translator] ClaudeCompletionDetector: total timeout"); resolve(); return }
+        if (!element.isConnected) { clear(); console.log("[AI Chat Translator] ClaudeCompletionDetector: element detached"); resolve(); return }
+
+        // Check if send button is disabled (still generating)
+        const sendBtn = document.querySelector('button[aria-label="Send message"]')
+        if (sendBtn && (sendBtn.disabled || sendBtn.getAttribute("aria-disabled") === "true")) {
+          // Still generating, reset debounce
+          clear()
+          lastContent = ""
+          requestAnimationFrame(poll)
+          return
+        }
+
+        const content = getContent()
+
+        if (content !== lastContent) {
+          lastContent = content
+          if (!content.trim()) { requestAnimationFrame(poll); return }
+          schedule()
+        } else if (content.trim()) {
+          requestAnimationFrame(poll)
+        } else {
+          requestAnimationFrame(poll)
+        }
+      }
+
+      poll()
+    })
+  }
+}
 
 export class ClaudeAdapter implements SiteAdapter {
   readonly name = "claude"
@@ -82,63 +142,22 @@ export class ClaudeAdapter implements SiteAdapter {
     return responseEl.textContent ?? ""
   }
 
-  /**
-   * Get Markdown text by intercepting the copy button's clipboard write.
-   * Claude's copy button writes clean Markdown to clipboard.
-   */
-  async getResponseMarkdown(element: Element): Promise<string> {
-    // Find the copy button in this message's action bar
-    const container = element.closest("[data-is-streaming]")?.parentElement
-    const copyButton = container?.querySelector('button[aria-label="Copy"]') ??
-      container?.querySelector('button[data-testid="action-bar-copy"]')
-
-    if (!copyButton) {
-      console.log("[LF claude] No copy button found, falling back to htmlToMarkdown")
-      return null
+  getCopyButton(element: Element): Element | null {
+    // DOM: div.group > div.contents > div[data-is-streaming]
+    //      div.group > div[role="group"][aria-label="Message actions"] > copy button
+    // Start from the data-is-streaming element and walk up to find the actions
+    const streamingEl = element.closest("[data-is-streaming]") ?? element
+    // Walk up to find the sibling actions row
+    let parent: Element | null = streamingEl.parentElement
+    while (parent) {
+      const actions = parent.querySelector(':scope > div[role="group"][aria-label="Message actions"]')
+      if (actions) {
+        return actions.querySelector('button[aria-label="Copy"]') ??
+          actions.querySelector('button[data-testid="action-bar-copy"]') ?? null
+      }
+      parent = parent.parentElement
     }
-
-    try {
-      let capturedText: string | null = null
-      const originalWriteText = navigator.clipboard.writeText.bind(navigator.clipboard)
-
-      const tempWriteText = async (text: string) => {
-        capturedText = text
-        return Promise.resolve()
-      }
-
-      navigator.clipboard.writeText = tempWriteText
-
-      const copyHandler = (e: ClipboardEvent) => {
-        const textData = e.clipboardData?.getData("text/plain")
-        if (textData) {
-          capturedText = textData
-          e.preventDefault()
-          e.stopPropagation()
-        }
-      }
-      document.addEventListener("copy", copyHandler, true)
-
-      copyButton.click()
-
-      await new Promise(resolve => setTimeout(resolve, 100))
-
-      navigator.clipboard.writeText = originalWriteText
-      document.removeEventListener("copy", copyHandler, true)
-
-      if (capturedText && capturedText.trim()) {
-        console.log("[LF claude] Captured markdown from copy button:", {
-          len: capturedText.length,
-          preview: capturedText.substring(0, 200),
-        })
-        return capturedText
-      }
-
-      console.log("[LF claude] Copy button did not produce text, falling back")
-      return null
-    } catch (error) {
-      console.log("[LF claude] Copy button interception failed:", error)
-      return null
-    }
+    return null
   }
 
   isTranslated(element: Element): boolean {
@@ -195,7 +214,6 @@ export class ClaudeAdapter implements SiteAdapter {
     })
 
     const container =
-      document.querySelector('[data-testid="conversation-panel"]') ??
       document.querySelector("main") ??
       document.body
 
@@ -217,42 +235,26 @@ export class ClaudeAdapter implements SiteAdapter {
    */
   insertOverlay(element: Element, overlay: HTMLElement, role: "user" | "assistant"): void {
     if (role === "assistant") {
-      // Find the action buttons row and insert before it
-      const actions = element.closest("[data-is-streaming]")
-        ?.parentElement
-        ?.querySelector('div[role="group"][aria-label="Message actions"]')
-
-      if (actions) {
-        this.insertBeforeWithReplace(actions, overlay)
-        return
+      // Walk up from data-is-streaming to find the sibling actions row
+      const streamingEl = element.closest("[data-is-streaming]") ?? element
+      let parent: Element | null = streamingEl.parentElement
+      while (parent) {
+        const actions = parent.querySelector(':scope > div[role="group"][aria-label="Message actions"]')
+        if (actions) {
+          insertBeforeWithReplace(actions, overlay)
+          return
+        }
+        parent = parent.parentElement
       }
 
       // Fallback: after the response element
-      this.insertAfterWithReplace(element, overlay)
+      insertAfterWithReplace(element, overlay)
       return
     }
 
     // User: insert after the message bubble
     const bubble = element.closest("[data-user-message-bubble]") ?? element
-    this.insertAfterWithReplace(bubble, overlay)
-  }
-
-  private insertBeforeWithReplace(target: Element, overlay: HTMLElement): void {
-    const prev = target.previousElementSibling
-    if (prev?.classList.contains("lf-translation-overlay")) {
-      prev.replaceWith(overlay)
-    } else {
-      target.before(overlay)
-    }
-  }
-
-  private insertAfterWithReplace(target: Element, overlay: HTMLElement): void {
-    const next = target.nextElementSibling
-    if (next?.classList.contains("lf-translation-overlay")) {
-      next.replaceWith(overlay)
-    } else {
-      target.after(overlay)
-    }
+    insertAfterWithReplace(bubble, overlay)
   }
 
   getTheme(): "light" | "dark" {
@@ -266,5 +268,39 @@ export class ClaudeAdapter implements SiteAdapter {
     if (cdsRoot) {
       cdsRoot.setAttribute("data-mode", theme)
     }
+  }
+
+  createCompletionDetector(): CompletionDetector {
+    return new ClaudeCompletionDetector(new DebounceCompletionDetector())
+  }
+
+  getSendButton(): Element | null {
+    return document.querySelector('button[aria-label="Send message"]')
+  }
+
+  getResponseHTML(element: Element): string {
+    const contentParagraphs = element.querySelectorAll(".font-claude-response-body")
+    if (contentParagraphs.length > 0) {
+      return Array.from(contentParagraphs).map(p => p.outerHTML).join("\n")
+    }
+    const markdownContent = element.querySelector(".font-claude-response") ??
+      element.querySelector(".markdown") ?? element
+    return markdownContent.innerHTML ?? ""
+  }
+
+  getUserMessageElements(): Element[] {
+    return Array.from(document.querySelectorAll("[data-user-message-bubble]"))
+  }
+
+  observeTheme(callback: (theme: "light" | "dark") => void): () => void {
+    const observer = new MutationObserver(() => {
+      const theme = document.documentElement.getAttribute("data-mode") === "dark" ? "dark" : "light"
+      callback(theme)
+    })
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-mode"],
+    })
+    return () => observer.disconnect()
   }
 }

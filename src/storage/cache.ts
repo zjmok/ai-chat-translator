@@ -1,8 +1,11 @@
 import { hashText } from "../utils"
 
 const DB_NAME = "lingua-flow-cache"
-const DB_VERSION = 4
+const DB_VERSION = 5
 const STORE_NAME = "translations"
+
+// Cache key version: bump to invalidate all old entries on schema/logic changes
+const CACHE_KEY_VERSION = 1
 
 export interface CacheEntry {
   key: string
@@ -38,7 +41,7 @@ async function getCacheKey(
   targetLanguage: string,
   provider: string
 ): Promise<string> {
-  return hashText(`${text}:${sourceLanguage}:${targetLanguage}:${provider}`)
+  return hashText(`v${CACHE_KEY_VERSION}:${text}:${sourceLanguage}:${targetLanguage}:${provider}`)
 }
 
 export async function getCachedTranslation(

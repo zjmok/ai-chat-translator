@@ -1,50 +1,6 @@
 import type { Language } from "../providers/types"
-import TurndownService from "turndown"
-import { gfm } from "turndown-plugin-gfm"
-import { marked } from "marked"
-
-const LANGUAGE_LABELS: Record<string, string> = {
-  zh: "中文",
-  "zh-hant": "繁體",
-  yue: "粵語",
-  en: "EN",
-  ja: "日本語",
-  ko: "한국어",
-  de: "DE",
-  fr: "FR",
-  es: "ES",
-  ru: "RU",
-  pt: "PT",
-  auto: "Auto",
-}
-
-export function getLangLabel(lang: Language): string {
-  return LANGUAGE_LABELS[lang] ?? lang.toUpperCase()
-}
-
-// Turndown: HTML → Markdown (with GFM support for tables, strikethrough, etc.)
-const turndownService = new TurndownService({
-  headingStyle: "atx",
-  codeBlockStyle: "fenced",
-  bulletListMarker: "-",
-})
-turndownService.use(gfm)
-// Keep <pre> blocks as-is (don't convert code block content to markdown)
-turndownService.keep(["pre"])
-
-/**
- * Convert HTML to Markdown using Turndown (with GFM plugin for tables)
- */
-export function htmlToMarkdown(html: string): string {
-  return turndownService.turndown(html)
-}
-
-/**
- * Render Markdown to HTML using Marked
- */
-export function markdownToHtml(markdown: string): string {
-  return marked.parse(markdown, { async: false }) as string
-}
+import { getLangLabel } from "./lang"
+import { markdownToHtml } from "./markdown"
 
 export interface TranslationOverlayOptions {
   sourceLanguage: Language

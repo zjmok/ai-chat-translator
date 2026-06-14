@@ -1,7 +1,60 @@
-import type { SiteAdapter } from "./types"
+import type { SiteAdapter, CompletionDetector } from "./types"
+import { DebounceCompletionDetector } from "./types"
+import { TRANSLATED_ATTR, MESSAGE_ID_ATTR } from "./constants"
 
-const TRANSLATED_ATTR = "data-lf-translated"
-const MESSAGE_ID_ATTR = "data-lf-msg-id"
+class ChatGPTCompletionDetector implements CompletionDetector {
+  private debounceDetector: DebounceCompletionDetector
+
+  constructor(debounceDetector: DebounceCompletionDetector) {
+    this.debounceDetector = debounceDetector
+  }
+
+  waitForCompletion(element: Element, getContent: () => string): Promise<void> {
+    return new Promise((resolve) => {
+      let debounceTimer: ReturnType<typeof setTimeout> | null = null
+      let startTime = 0
+      let lastContent = ""
+
+      const clear = () => {
+        if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null }
+      }
+
+      const schedule = () => {
+        clear()
+        debounceTimer = setTimeout(() => {
+          console.log("[AI Chat Translator] ChatGPTCompletionDetector: content stable")
+          resolve()
+        }, 800)
+      }
+
+      const poll = () => {
+        const now = Date.now()
+        if (!startTime) startTime = now
+
+        if (now - startTime > 45000) { clear(); console.log("[AI Chat Translator] ChatGPTCompletionDetector: total timeout"); resolve(); return }
+        if (!element.isConnected) { clear(); console.log("[AI Chat Translator] ChatGPTCompletionDetector: element detached"); resolve(); return }
+
+        const content = getContent()
+
+        if (content !== lastContent) {
+          lastContent = content
+          if (!content.trim()) { requestAnimationFrame(poll); return }
+          const stopButton = document.querySelector('[data-testid="stop-button"]')
+          if (stopButton) {
+            requestAnimationFrame(poll)
+            return
+          }
+          console.log("[AI Chat Translator] ChatGPTCompletionDetector: stop button gone, scheduling debounce")
+          schedule()
+        }
+
+        requestAnimationFrame(poll)
+      }
+
+      poll()
+    })
+  }
+}
 
 export class ChatGPTAdapter implements SiteAdapter {
   readonly name = "chatgpt"
@@ -94,125 +147,10 @@ export class ChatGPTAdapter implements SiteAdapter {
     return content.textContent ?? ""
   }
 
-  /**
-   * Get the Markdown text by intercepting ChatGPT's native copy button.
-   * ChatGPT's copy button writes both text/plain (markdown) and text/html
-   * to the clipboard. We intercept the clipboard write to get the raw markdown.
-   */
-  async getResponseMarkdown(element: Element): Promise<string> {
-    // Find the copy button in this message's action bar
-    const copyButton = element.querySelector('button[data-testid="copy-turn-action-button"]') ??
+  getCopyButton(element: Element): Element | null {
+    return element.querySelector('button[data-testid="copy-turn-action-button"]') ??
       element.querySelector('button[aria-label*="Copy"]') ??
       element.querySelector('button[aria-label*="copy"]')
-
-    if (!copyButton) {
-      console.log("[LF chatgpt] No copy button found, falling back to htmlToMarkdown")
-      return null
-    }
-
-    try {
-      // Intercept clipboard.writeText to capture the markdown
-      let capturedText: string | null = null
-      const originalWriteText = navigator.clipboard.writeText.bind(navigator.clipboard)
-
-      const tempWriteText = async (text: string) => {
-        capturedText = text
-        // Don't actually write to clipboard — just capture
-        return Promise.resolve()
-      }
-
-      // Temporarily replace clipboard.writeText
-      navigator.clipboard.writeText = tempWriteText
-
-      // Also intercept the copy event to capture text/plain data
-      const copyHandler = (e: ClipboardEvent) => {
-        const textData = e.clipboardData?.getData("text/plain")
-        if (textData) {
-          capturedText = textData
-          e.preventDefault()
-          e.stopPropagation()
-        }
-      }
-      document.addEventListener("copy", copyHandler, true)
-
-      // Click the copy button
-      copyButton.click()
-
-      // Wait a tick for the async clipboard write
-      await new Promise(resolve => setTimeout(resolve, 100))
-
-      // Restore original
-      navigator.clipboard.writeText = originalWriteText
-      document.removeEventListener("copy", copyHandler, true)
-
-      if (capturedText && capturedText.trim()) {
-        console.log("[LF chatgpt] Captured markdown from copy button:", {
-          len: capturedText.length,
-          preview: capturedText.substring(0, 200),
-        })
-        return capturedText
-      }
-
-      console.log("[LF chatgpt] Copy button did not produce text, falling back")
-      return null
-    } catch (error) {
-      console.log("[LF chatgpt] Copy button interception failed:", error)
-      return null
-    }
-  }
-
-  /**
-   * Get the HTML content of the response for rendering.
-   * This preserves list, table, code block structures.
-   */
-  getResponseHTML(element: Element): string {
-    const content = element.querySelector(".markdown") ?? element
-    return content.innerHTML ?? ""
-  }
-
-  /**
-   * Extract translatable text segments from HTML, preserving structure.
-   * Returns an array of { html, text } where text should be translated.
-   */
-  extractTranslatableSegments(element: Element): { html: string; text: string }[] {
-    const content = element.querySelector(".markdown") ?? element
-    const segments: { html: string; text: string }[] = []
-
-    // Walk through text nodes and collect translatable content
-    const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, null)
-    const textNodes: Text[] = []
-    while (walker.nextNode()) {
-      const node = walker.currentNode as Text
-      const text = node.textContent?.trim()
-      if (text) {
-        textNodes.push(node)
-      }
-    }
-
-    // Group adjacent text nodes into segments
-    let currentSegment = ""
-    let currentHTML = ""
-    for (const node of textNodes) {
-      const text = node.textContent?.trim() ?? ""
-      if (text) {
-        currentSegment += (currentSegment ? " " : "") + text
-        currentHTML += node.parentElement?.outerHTML ?? ""
-      }
-    }
-
-    if (currentSegment) {
-      segments.push({ html: currentHTML, text: currentSegment })
-    }
-
-    // If no segments found, fall back to full text
-    if (segments.length === 0) {
-      const fullText = content.textContent ?? ""
-      if (fullText.trim()) {
-        segments.push({ html: content.innerHTML, text: fullText })
-      }
-    }
-
-    return segments
   }
 
   isTranslated(element: Element): boolean {
@@ -297,5 +235,35 @@ export class ChatGPTAdapter implements SiteAdapter {
   setTheme(theme: "light" | "dark"): void {
     document.documentElement.classList.remove("light", "dark")
     document.documentElement.classList.add(theme)
+  }
+
+  createCompletionDetector(): CompletionDetector {
+    return new ChatGPTCompletionDetector(new DebounceCompletionDetector())
+  }
+
+  getSendButton(): Element | null {
+    return document.querySelector('[data-testid="send-button"]') ??
+      document.querySelector('button[aria-label="Send prompt"]')
+  }
+
+  getResponseHTML(element: Element): string {
+    const content = element.querySelector(".markdown") ?? element
+    return content.innerHTML ?? ""
+  }
+
+  getUserMessageElements(): Element[] {
+    return Array.from(document.querySelectorAll('[data-message-author-role="user"]'))
+  }
+
+  observeTheme(callback: (theme: "light" | "dark") => void): () => void {
+    const observer = new MutationObserver(() => {
+      const theme = document.documentElement.classList.contains("dark") ? "dark" : "light"
+      callback(theme)
+    })
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    })
+    return () => observer.disconnect()
   }
 }

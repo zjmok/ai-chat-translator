@@ -1,47 +1,31 @@
 import type { SiteAdapter } from "./adapters/types"
+import type { CompletionDetector } from "./adapters/types"
 import { ChatGPTAdapter } from "./adapters/chatgpt"
 import { GeminiAdapter } from "./adapters/gemini"
 import { ClaudeAdapter } from "./adapters/claude"
 import { TranslatorManager } from "./providers/manager"
-import { DebounceDetector, ChatGPTCompletionDetector, ClaudeCompletionDetector, GeminiCompletionDetector } from "./utils/completion"
 import { translateMarkdown } from "./utils/markdown-ast"
-import { chunkText } from "./utils"
-import { getCachedTranslation, setCachedTranslation, findOriginalByTranslated } from "./storage/cache"
+import { setCachedTranslation, findOriginalByTranslated } from "./storage/cache"
 import { getSettings, storage, type ThemeMode } from "./storage/settings"
-import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown, markdownToHtml, getLangLabel } from "./utils/overlay"
+import { createTranslationOverlay, insertTranslationOverlay } from "./utils/overlay"
+import { getLangLabel } from "./utils/lang"
 import type { Language } from "./providers/types"
 import { normalizeLanguage, getLanguageGroup } from "./providers/types"
-import type { CompletionDetector } from "./utils/completion"
+import { onUrlChange } from "./utils/navigation"
+import { ExtractorChain, NativeCopyExtractor, HtmlMarkdownExtractor, PlainTextExtractor } from "./utils/extractor"
+import { TranslationManager } from "./translation/manager"
 import "./utils/overlay.css"
 
 let adapter: SiteAdapter | null = null
 let translator: TranslatorManager | null = null
+let translationManager: TranslationManager | null = null
 let completionDetector: CompletionDetector | null = null
 let isTranslatingInput = false
 let isSendingByExtension = false
 let lastUserOriginalText: string = ""
 
-function getSendButton(): Element | null {
-  // ChatGPT
-  const chatgptBtn = document.querySelector('[data-testid="send-button"]') ??
-    document.querySelector('button[aria-label="Send prompt"]')
-  if (chatgptBtn) return chatgptBtn
-
-  // Gemini
-  const geminiBtn = document.querySelector('button.send-button') ??
-    document.querySelector('[data-test-id="send-button-container"] button') ??
-    document.querySelector('.send-button-container button')
-  if (geminiBtn) return geminiBtn
-
-  // Claude
-  const claudeBtn = document.querySelector('button[aria-label="Send message"]')
-  if (claudeBtn) return claudeBtn
-
-  return null
-}
-
 function setSendButtonLoading(loading: boolean): void {
-  const sendButton = getSendButton()
+  const sendButton = adapter?.getSendButton()
   if (!sendButton) return
 
   if (loading) {
@@ -119,6 +103,10 @@ function showTranslationConfirmModal(
     overlay.appendChild(modal)
     document.body.appendChild(overlay)
 
+    // Auto-focus modal so keydown events are captured immediately
+    modal.setAttribute("tabindex", "-1")
+    modal.focus()
+
     const resetBtn = modal.querySelector(".lf-btn-reset")!
     const sendBtn = modal.querySelector(".lf-btn-send")!
     const sendOriginalBtn = modal.querySelector(".lf-btn-send-original")!
@@ -145,28 +133,17 @@ function showTranslationConfirmModal(
 
     const onKeydown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        document.removeEventListener("keydown", onKeydown)
+        document.removeEventListener("keydown", onKeydown, true)
         cleanup(null)
       }
+      if (e.key === "Enter" && !e.shiftKey && document.activeElement !== textarea) {
+        e.preventDefault()
+        e.stopPropagation()
+        cleanup({ text: textarea.value, action: "send" })
+      }
     }
-    document.addEventListener("keydown", onKeydown)
+    document.addEventListener("keydown", onKeydown, true)
   })
-}
-
-/**
- * Extract original HTML from response element.
- * Uses .font-claude-response-body for Claude (excludes tool use titles),
- * falls back to .font-claude-response or .markdown for other sites.
- */
-function extractOriginalHTML(element: Element): string {
-  const contentParagraphs = element.querySelectorAll(".font-claude-response-body")
-  if (contentParagraphs.length > 0) {
-    return Array.from(contentParagraphs).map(p => p.outerHTML).join("\n")
-  }
-  const markdownContent = element.querySelector(".font-claude-response") ??
-    element.querySelector(".markdown") ??
-    element
-  return markdownContent?.innerHTML ?? ""
 }
 
 function detectAdapter(): SiteAdapter | null {
@@ -182,7 +159,7 @@ function detectAdapter(): SiteAdapter | null {
  * Only text nodes are translated; code, links, etc. are preserved.
  */
 async function translateInputText(text: string, source: Language, target: Language): Promise<{ translated: string; cacheKey: string }> {
-  if (!translator) throw new Error("Translator not initialized")
+  if (!translationManager) throw new Error("TranslationManager not initialized")
 
   console.log("[LF input] translateInputText:", {
     source,
@@ -193,76 +170,23 @@ async function translateInputText(text: string, source: Language, target: Langua
 
   let cacheKey = ""
 
-  // Same pipeline as output: Markdown AST translate + tokensToMarkdown rebuild
   const translated = await translateMarkdown(text, async (texts) => {
     console.log("[LF input] translateMarkdown callback:", {
       textCount: texts.length,
       texts: texts.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
     })
 
-    // Translate all text segments, potentially in chunks
-    const allText = texts.join("\n\n__LF_SEP__\n\n")
-    cacheKey = allText
-    console.log("[LF input] joined text for translation:", {
-      len: allText.length,
-      preview: allText.substring(0, 200),
-    })
+    cacheKey = texts.join("\n")
 
-    // Check cache first
-    const cacheProvider = translator.getAvailableProviders()[0]
-    const cached = await getCachedTranslation(allText, source, target, cacheProvider)
-    if (cached) {
-      console.log("[LF input] cache hit:", { source, target, textLen: text.length })
-      const split = cached.translatedText.split("\n\n__LF_SEP__\n\n")
-      console.log("[LF input] cache split result:", {
-        count: split.length,
-        expected: texts.length,
-        results: split.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
-      })
-      return split
-    }
+    const { translations } = await translationManager!.translateBatch(texts, source, target)
 
-    const chunks = chunkText(allText)
-    console.log("[LF input] chunkText:", {
-      chunkCount: chunks.length,
-      chunks: chunks.map((c, i) => ({ i, len: c.length })),
-    })
-
-    const translatedChunks: string[] = []
-
-    for (let ci = 0; ci < chunks.length; ci++) {
-      const chunk = chunks[ci]
-      console.log(`[LF input] translating chunk ${ci + 1}/${chunks.length}:`, {
-        len: chunk.length,
-        preview: chunk.substring(0, 150),
-      })
-
-      const result = await translator.translate({
-        text: chunk,
-        sourceLanguage: source,
-        targetLanguage: target,
-      })
-
-      console.log(`[LF input] chunk ${ci + 1}/${chunks.length} translated:`, {
-        provider: result.provider,
-        from: result.sourceLanguage,
-        to: result.targetLanguage,
-        inputLen: chunk.length,
-        outputLen: result.translatedText.length,
-        outputPreview: result.translatedText.substring(0, 150),
-      })
-
-      translatedChunks.push(result.translatedText)
-    }
-
-    const fullTranslated = translatedChunks.join("\n\n")
-    const split = fullTranslated.split("\n\n__LF_SEP__\n\n")
-    console.log("[LF input] split translated text back:", {
-      count: split.length,
+    console.log("[LF input] translateBatch result:", {
+      count: translations.length,
       expected: texts.length,
-      results: split.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
+      results: translations.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
     })
-    return split
+
+    return translations
   })
 
   console.log("[LF input] translateInputText result:", {
@@ -401,126 +325,41 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
 
   try {
     // Flow: Get Markdown → Markdown AST translate → Markdown → HTML (Marked)
-    // Priority: 1) Site's native copy button (most accurate)
-    //           2) htmlToMarkdown fallback (Turndown conversion)
-    let markdownText: string
-    const originalHTML = extractOriginalHTML(element)
-
-    if (adapter.getResponseMarkdown) {
-      console.log("[LF output] step0 - trying getResponseMarkdown (native copy button)")
-      const nativeMarkdown = await adapter.getResponseMarkdown(element)
-      if (nativeMarkdown) {
-        markdownText = nativeMarkdown
-        console.log("[LF output] step0 - got markdown from native copy button:", {
-          len: markdownText.length,
-          preview: markdownText.substring(0, 300),
-        })
-      } else {
-        // Fallback to htmlToMarkdown
-        markdownText = originalHTML ? htmlToMarkdown(originalHTML) : finalText
-        console.log("[LF output] step0 - native copy failed, using htmlToMarkdown fallback:", {
-          len: markdownText.length,
-          preview: markdownText.substring(0, 300),
-        })
-      }
-    } else {
-      // No getResponseMarkdown method, use htmlToMarkdown
-      markdownText = originalHTML ? htmlToMarkdown(originalHTML) : finalText
-      console.log("[LF output] step0 - no getResponseMarkdown, using htmlToMarkdown:", {
-        len: markdownText.length,
-        preview: markdownText.substring(0, 300),
-      })
-    }
+    // Uses ExtractorChain: NativeCopy → HtmlMarkdown → PlainText
+    const extractorChain = new ExtractorChain(
+      [
+        new NativeCopyExtractor(el => adapter.getCopyButton?.(el) ?? null),
+        new HtmlMarkdownExtractor(el => adapter.getResponseHTML(el)),
+        new PlainTextExtractor(el => adapter.getResponseText(el)),
+      ],
+      el => adapter.getResponseText(el),
+    )
+    const markdownText = await extractorChain.extract(element)
+    console.log("[LF output] step0 - extracted markdown:", {
+      len: markdownText.length,
+      preview: markdownText.substring(0, 300),
+    })
 
     // Use Markdown AST: translate only text nodes, structure is preserved
     let detectedSourceLang: string = "en"
     const translatedMarkdown = await translateMarkdown(markdownText, async (texts) => {
-      console.log("[LF output] step2 - extractFromTokens:", {
+      console.log("[LF output] translateMarkdown callback:", {
         textCount: texts.length,
         texts: texts.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
       })
 
-      const allText = texts.join("\n\n__LF_SEP__\n\n")
-      console.log("[LF output] step3 - joined for translation:", {
-        len: allText.length,
-        preview: allText.substring(0, 300),
-      })
+      const { translations, detectedSourceLang: detected } = await translationManager!.translateBatch(
+        texts, "auto", settings.nativeLanguage, retry,
+      )
+      detectedSourceLang = detected
 
-      // Check cache (skip if retry)
-      const cacheProvider = translator.getAvailableProviders()[0]
-      if (!retry) {
-        const cached = await getCachedTranslation(allText, "auto", settings.nativeLanguage, cacheProvider)
-        if (cached) {
-          console.log("[LF output] cache hit:", {
-            translatedLen: cached.translatedText.length,
-            translatedPreview: cached.translatedText.substring(0, 200),
-            sourceLanguage: cached.sourceLanguage,
-          })
-          detectedSourceLang = cached.sourceLanguage
-          const split = cached.translatedText.split("\n\n__LF_SEP__\n\n")
-          console.log("[LF output] cache split result:", {
-            count: split.length,
-            expected: texts.length,
-            results: split.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
-          })
-          return split
-        }
-      }
-
-      const chunks = chunkText(allText)
-      console.log("[LF output] step4 - chunkText:", {
-        chunkCount: chunks.length,
-        chunks: chunks.map((c, i) => ({ i, len: c.length })),
-      })
-
-      const translatedChunks: string[] = []
-
-      for (let ci = 0; ci < chunks.length; ci++) {
-        const chunk = chunks[ci]
-        console.log(`[LF output] step5 - translating chunk ${ci + 1}/${chunks.length}:`, {
-          len: chunk.length,
-          preview: chunk.substring(0, 150),
-        })
-
-        const result = await translator.translate({
-          text: chunk,
-          sourceLanguage: "auto",
-          targetLanguage: settings.nativeLanguage,
-        })
-
-        console.log(`[LF output] step6 - chunk ${ci + 1}/${chunks.length} translated:`, {
-          provider: result.provider,
-          from: result.sourceLanguage,
-          to: result.targetLanguage,
-          inputLen: chunk.length,
-          outputLen: result.translatedText.length,
-          outputPreview: result.translatedText.substring(0, 150),
-        })
-
-        detectedSourceLang = result.sourceLanguage
-
-        translatedChunks.push(result.translatedText)
-      }
-
-      const fullTranslated = translatedChunks.join("\n\n")
-
-      if (!retry) {
-        await setCachedTranslation({
-          originalText: allText,
-          translatedText: fullTranslated,
-          sourceLanguage: "auto",
-          targetLanguage: settings.nativeLanguage,
-          provider: cacheProvider,
-        })
-      }
-
-      const split = fullTranslated.split("\n\n__LF_SEP__\n\n")
-      console.log("[LF output] step7 - split translated text back:", {
-        count: split.length,
+      console.log("[LF output] translateBatch result:", {
+        count: translations.length,
         expected: texts.length,
-        results: split.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
+        results: translations.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
       })
-      return split
+
+      return translations
     })
 
     console.log("[LF output] step8 - translatedMarkdown:", {
@@ -548,6 +387,7 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
       translatedMarkdownPreview: translatedMarkdown.substring(0, 200),
     })
 
+    const originalHTML = adapter.getResponseHTML(element)
     const overlay = createTranslationOverlay({
       sourceLanguage: detectedSourceLang,
       targetLanguage: settings.nativeLanguage,
@@ -565,7 +405,7 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
     console.log("[LF output] overlay inserted successfully")
   } catch (error) {
     console.error("[LF output] translation failed:", error)
-    const originalHTML = extractOriginalHTML(element)
+    const originalHTML = adapter?.getResponseHTML(element) ?? ""
     const overlay = createTranslationOverlay({
       sourceLanguage: settings.siteLanguage,
       targetLanguage: settings.nativeLanguage,
@@ -623,7 +463,7 @@ function hookInputEvents(): void {
 }
 
 function hookSendButton(): void {
-  const sendButton = getSendButton()
+  const sendButton = adapter?.getSendButton()
 
   if (!sendButton) {
     setTimeout(hookSendButton, 1000)
@@ -636,7 +476,7 @@ function hookSendButton(): void {
     if (isSendingByExtension) return
 
     const target = e.target as HTMLElement
-    const btn = getSendButton()
+    const btn = adapter?.getSendButton()
     if (!btn || (target !== btn && !btn.contains(target))) return
 
     const inputText = adapter!.getInputText()
@@ -726,39 +566,20 @@ async function processExistingMessages(): Promise<void> {
   const settings = await getSettings()
   if (settings.translationMode === "off") return
 
-  const userBubbles = document.querySelectorAll("[data-user-message-bubble]")
+  const userBubbles = adapter?.getUserMessageElements() ?? []
   for (const bubble of userBubbles) {
     await handleUserMessageTranslation(bubble)
   }
 }
 
 let unobserveResponses: (() => void) | null = null
+let unobserveTheme: (() => void) | null = null
 let systemThemeMediaQuery: MediaQueryList | null = null
 let systemThemeHandler: ((e: MediaQueryListEvent) => void) | null = null
-let themeObserver: MutationObserver | null = null
 let currentThemeMode: ThemeMode = "system"
 
 function getSystemTheme(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
-}
-
-function getThemeElement(): Element | null {
-  if (adapter?.name === "gemini") return document.body
-  return document.documentElement
-}
-
-function getCurrentTheme(): "light" | "dark" | null {
-  const el = getThemeElement()
-  if (!el) return null
-
-  if (adapter?.name === "chatgpt") {
-    return el.classList.contains("dark") ? "dark" : "light"
-  } else if (adapter?.name === "gemini") {
-    return el.classList.contains("dark-theme") ? "dark" : "light"
-  } else if (adapter?.name === "claude") {
-    return document.documentElement.getAttribute("data-mode") === "dark" ? "dark" : "light"
-  }
-  return null
 }
 
 function applyTheme(themeMode: ThemeMode): void {
@@ -773,10 +594,10 @@ function applyTheme(themeMode: ThemeMode): void {
     systemThemeHandler = null
   }
 
-  // Remove previous observer
-  if (themeObserver) {
-    themeObserver.disconnect()
-    themeObserver = null
+  // Remove previous theme observer
+  if (unobserveTheme) {
+    unobserveTheme()
+    unobserveTheme = null
   }
 
   const theme = themeMode === "system" ? getSystemTheme() : themeMode
@@ -792,44 +613,26 @@ function applyTheme(themeMode: ThemeMode): void {
     systemThemeHandler = (e: MediaQueryListEvent) => {
       console.log("[AI Chat Translator] System theme changed:", e.matches ? "dark" : "light")
       adapter?.setTheme?.(e.matches ? "dark" : "light")
+      document.documentElement.classList.toggle("lf-dark", e.matches)
     }
     systemThemeMediaQuery.addEventListener("change", systemThemeHandler)
   }
 
-  // Watch for theme being overridden by the site
-  startThemeObserver()
-}
+  // Watch for theme being overridden by the site using adapter's observeTheme
+  if (adapter.observeTheme) {
+    unobserveTheme = adapter.observeTheme((siteTheme) => {
+      if (currentThemeMode === "off") return
 
-function startThemeObserver(): void {
-  if (themeObserver) {
-    themeObserver.disconnect()
+      const expectedTheme = currentThemeMode === "system" ? getSystemTheme() : currentThemeMode
+
+      // If theme was changed by the site, re-apply our setting
+      if (siteTheme !== expectedTheme) {
+        console.log("[AI Chat Translator] Theme overridden by site, re-applying:", expectedTheme)
+        adapter?.setTheme?.(expectedTheme)
+        document.documentElement.classList.toggle("lf-dark", expectedTheme === "dark")
+      }
+    })
   }
-
-  const target = getThemeElement()
-  if (!target) return
-
-  themeObserver = new MutationObserver(() => {
-    if (currentThemeMode === "off") return
-
-    const currentTheme = getCurrentTheme()
-    const expectedTheme = currentThemeMode === "system" ? getSystemTheme() : currentThemeMode
-
-    // If theme was changed by the site, re-apply our setting
-    if (currentTheme && currentTheme !== expectedTheme) {
-      console.log("[AI Chat Translator] Theme overridden by site, re-applying:", expectedTheme)
-      adapter?.setTheme?.(expectedTheme)
-      // Re-apply lf-dark class for CSS variables
-      document.documentElement.classList.toggle("lf-dark", expectedTheme === "dark")
-    }
-  })
-
-  // Watch for class/attribute changes
-  const config: MutationObserverInit = {
-    attributes: true,
-    attributeFilter: adapter?.name === "claude" ? ["data-mode"] : ["class"],
-  }
-
-  themeObserver.observe(target, config)
 }
 
 async function init(): Promise<void> {
@@ -847,17 +650,9 @@ async function init(): Promise<void> {
     providers: [primaryProvider, ...fallbackProviders],
     fallbackEnabled: settings.fallbackEnabled,
   })
+  translationManager = new TranslationManager(translator)
 
-  const debounceDetector = new DebounceDetector()
-  if (adapter.name === "chatgpt") {
-    completionDetector = new ChatGPTCompletionDetector(debounceDetector)
-  } else if (adapter.name === "claude") {
-    completionDetector = new ClaudeCompletionDetector(debounceDetector)
-  } else if (adapter.name === "gemini") {
-    completionDetector = new GeminiCompletionDetector(debounceDetector)
-  } else {
-    completionDetector = debounceDetector
-  }
+  completionDetector = adapter.createCompletionDetector()
 
   console.log(`[AI Chat Translator] Initialized for ${adapter.name}`)
 
@@ -880,6 +675,7 @@ async function init(): Promise<void> {
           providers: [primaryProvider, ...fallbackProviders],
           fallbackEnabled: newVal.fallbackEnabled,
         })
+        translationManager = new TranslationManager(translator)
         console.log(`[AI Chat Translator] Translator re-created with provider: ${primaryProvider}`)
       }
 
@@ -904,15 +700,11 @@ async function init(): Promise<void> {
     startHooks()
   }
 
-  // Re-hook on SPA navigation using lightweight URL polling
-  let lastUrl = location.href
-  setInterval(() => {
-    if (location.href !== lastUrl) {
-      lastUrl = location.href
-      console.log("[AI Chat Translator] SPA navigation detected, re-hooking...")
-      setTimeout(startHooks, 1500)
-    }
-  }, 1000)
+  // Re-hook on SPA navigation
+  onUrlChange(() => {
+    console.log("[AI Chat Translator] SPA navigation detected, re-hooking...")
+    setTimeout(startHooks, 1500)
+  })
 }
 
 init()

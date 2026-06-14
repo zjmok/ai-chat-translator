@@ -517,6 +517,7 @@ html[data-mode="dark"] body,
   background: transparent;
   border-color: var(--lf-modal-btn-border);
   color: var(--lf-modal-btn-color);
+  margin-right: auto;
 }
 
 .lf-btn-send-original:hover {
@@ -552,11 +553,10 @@ html[data-mode="dark"] body,
 .lf-send-loading::after {
   content: "";
   position: absolute;
-  top: 50%;
-  left: 50%;
+  inset: 0;
+  margin: auto;
   width: 16px;
   height: 16px;
-  margin: -8px 0 0 -8px;
   border: 2px solid #ccc;
   border-top-color: #666;
   border-radius: 50%;
