@@ -258,7 +258,7 @@ function IndexPopup() {
 
   return (
     <div style={{ width: 360, padding: 16, fontFamily: "system-ui, sans-serif", background: getThemeBg(), color: getThemeText() }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>AI Chat Translator</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
           {/* Theme Menu */}
@@ -444,6 +444,13 @@ function IndexPopup() {
             )}
           </div>
         </div>
+      </div>
+
+      <div style={{ fontSize: 12, color: "#888", marginBottom: 12 }}>
+        支持:
+        <a href="https://chatgpt.com" target="_blank" rel="noopener noreferrer" style={{ color: "#4a9eff", textDecoration: "none", margin: "0 4px" }}>ChatGPT</a>
+        <a href="https://claude.ai" target="_blank" rel="noopener noreferrer" style={{ color: "#4a9eff", textDecoration: "none", margin: "0 4px" }}>Claude</a>
+        <a href="https://gemini.google.com" target="_blank" rel="noopener noreferrer" style={{ color: "#4a9eff", textDecoration: "none", margin: "0 4px" }}>Gemini</a>
       </div>
 
       <div style={{ marginBottom: 12 }}>
