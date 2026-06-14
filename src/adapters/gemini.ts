@@ -71,6 +71,19 @@ export class GeminiAdapter implements SiteAdapter {
   /** Buffered user messages waiting for response stability */
   private pendingUserMessages: Element[] = []
 
+  /** Extract the clean message text from a user-query element, excluding
+   *  Angular screen-reader labels and action-button text. */
+  private getUserMessageText(element: Element): string {
+    const queryTextLines = element.querySelectorAll(".query-text-line")
+    if (queryTextLines.length > 0) {
+      return Array.from(queryTextLines)
+        .map(el => el.textContent?.trim() || "")
+        .filter(t => t.length > 0)
+        .join("\n")
+    }
+    return element.textContent?.trim() || ""
+  }
+
   isMatch(): boolean {
     return window.location.hostname.includes("gemini.google.com")
   }
@@ -205,6 +218,22 @@ export class GeminiAdapter implements SiteAdapter {
   ): () => void {
     const cleanups: (() => void)[] = []
 
+    // Helper: reprocess user-query elements that lost their overlays due to
+    // Angular re-rendering in-place (paginator click, response regeneration).
+    const reprocessUserMessages = (): void => {
+      const userQueries = document.querySelectorAll("user-query")
+      for (const userQuery of userQueries) {
+        if (!userQuery.querySelector(".lf-translation-overlay")) {
+          // Store clean message text so content.ts can find original via cache
+          const cleanText = this.getUserMessageText(userQuery)
+          if (cleanText) {
+            (userQuery as HTMLElement).dataset.lfUserText = cleanText
+          }
+          callback(userQuery, "user")
+        }
+      }
+    }
+
     // Main observer: detect new model-response / user-query nodes
     const mainObserver = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
@@ -240,6 +269,10 @@ export class GeminiAdapter implements SiteAdapter {
 
             // Then emit the assistant message
             callback(modelMsg, "assistant")
+
+            // Catch user-query elements that were re-rendered in-place
+            // (not added as new nodes) and lost their overlays.
+            reprocessUserMessages()
           }
         }
       }
@@ -286,8 +319,11 @@ export class GeminiAdapter implements SiteAdapter {
           // Clear translation mark
           messageContent.removeAttribute(TRANSLATED_ATTR)
 
-          // Re-translate
+          // Re-translate assistant
           callback(messageContent, "assistant")
+
+          // Re-process user messages that were re-rendered in-place
+          reprocessUserMessages()
         }, 400)
       })
 
@@ -308,6 +344,9 @@ export class GeminiAdapter implements SiteAdapter {
           if (overlay) overlay.remove()
           messageContent.removeAttribute(TRANSLATED_ATTR)
           callback(messageContent, "assistant")
+
+          // Re-process user messages that were re-rendered in-place
+          reprocessUserMessages()
         }
       }, 3000)
     }

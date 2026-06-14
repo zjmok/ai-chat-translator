@@ -476,10 +476,18 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
 
   if (element.querySelector(".lf-translation-overlay")) return
 
-  let originalText = lastUserOriginalText || null
+  // Check dataset first (survives Angular in-place re-render),
+  // then session-stored original text, then cache lookup.
+  let originalText =
+    (element as HTMLElement).dataset.lfOriginalText ||
+    lastUserOriginalText ||
+    null
 
   if (!originalText) {
-    const translatedText = element.textContent?.trim()
+    // Use adapter-provided clean text if available (Gemini user-query
+    // contains screen-reader labels and button text that contaminate textContent)
+    const translatedText =
+      (element as HTMLElement).dataset.lfUserText || element.textContent?.trim() || ""
     if (!translatedText || translatedText.length < 2) return
     originalText = await findOriginalByTranslated(translatedText)
     if (originalText) console.log("[LF] user-msg: found-from-cache text=%s", originalText.substring(0, 200))
@@ -488,6 +496,9 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
   }
 
   if (!originalText) return
+
+  // Store on element so it survives future in-place re-renders
+  ;(element as HTMLElement).dataset.lfOriginalText = originalText
 
   try {
     const overlay = createTranslationOverlay({
