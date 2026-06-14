@@ -72,9 +72,8 @@ export class ClaudeAdapter implements SiteAdapter {
   }
 
   getResponseText(element: Element): string {
-    const markdownEl = element.querySelector(".standard-markdown") ??
-      element.querySelector(".font-claude-response") ?? element
-    return markdownEl.textContent ?? ""
+    const responseEl = element.querySelector(".font-claude-response") ?? element
+    return responseEl.textContent ?? ""
   }
 
   // No getResponseMarkdown — Claude's copy button may trigger side effects.
