@@ -1,6 +1,13 @@
 import { Storage } from "@plasmohq/storage"
 import type { Language } from "../providers/types"
 
+function getDefaultNativeLanguage(): Language {
+  const lang = navigator.language || "zh"
+  const base = lang.split("-")[0].toLowerCase()
+  const supported: Language[] = ["zh", "en", "ja", "ko", "de", "fr", "es", "ru", "pt"]
+  return supported.includes(base as Language) ? (base as Language) : "zh"
+}
+
 export const storage = new Storage()
 
 export type TranslationMode = "auto" | "semi-auto" | "off"
@@ -43,7 +50,7 @@ const DEFAULT_AI_SETTINGS: AIProviderSettings = {
 
 export async function getSettings(): Promise<AppSettings> {
   const settings = await storage.get(SETTINGS_KEY)
-  if (!settings) return { ...DEFAULT_SETTINGS }
+  if (!settings) return { ...DEFAULT_SETTINGS, nativeLanguage: getDefaultNativeLanguage() }
   return { ...DEFAULT_SETTINGS, ...settings }
 }
 
