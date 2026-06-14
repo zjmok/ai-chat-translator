@@ -296,7 +296,7 @@ function IndexPopup() {
             checked={settings.translateVariants}
             onChange={(e) => update({ translateVariants: e.target.checked })}
           />
-          翻译语言变体（简体/繁体/粤语之间互相翻译）
+          翻译语言变体 (例: 简 ⇄ 繁)
         </label>
       </div>
 
