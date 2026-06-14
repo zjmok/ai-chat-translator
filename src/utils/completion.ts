@@ -1,130 +1,84 @@
 export interface CompletionDetector {
-  /**
-   * Called when message content changes during streaming.
-   * Returns true if the message is considered complete.
-   */
-  check(element: Element, content: string): boolean
-
-  /** Reset detector state for a new message */
-  reset(): void
-
-  /** Wait for message completion (debounce + timeout) */
+  /** Wait for message content to appear and stabilize */
   waitForCompletion(element: Element, getContent: () => string): Promise<void>
 }
 
 /**
- * Level 1: Debounce-based detection.
- * If content hasn't changed for `debounceMs`, consider it complete.
+ * Debounce-based completion detection.
+ * Waits for content to appear, then for it to stop changing.
  */
 export class DebounceDetector implements CompletionDetector {
-  private timer: ReturnType<typeof setTimeout> | null = null
-  private lastContent = ""
   private debounceMs: number
-  private startTime = 0
-  private timeoutMs: number
-  private resolveComplete: (() => void) | null = null
+  private totalTimeoutMs: number
 
-  constructor(debounceMs = 800, timeoutMs = 30000) {
+  constructor(debounceMs = 800, totalTimeoutMs = 45000) {
     this.debounceMs = debounceMs
-    this.timeoutMs = timeoutMs
+    this.totalTimeoutMs = totalTimeoutMs
   }
 
-  check(_element: Element, content: string): boolean {
-    const now = Date.now()
+  waitForCompletion(element: Element, getContent: () => string): Promise<void> {
+    return new Promise((resolve) => {
+      let debounceTimer: ReturnType<typeof setTimeout> | null = null
+      let startTime = 0
+      let lastContent = ""
+      let hasHadContent = false
 
-    // Initialize on first call
-    if (!this.startTime) {
-      this.startTime = now
-    }
-
-    // Level 3: Timeout protection
-    if (now - this.startTime > this.timeoutMs) {
-      return true
-    }
-
-    // Content changed, reset debounce timer
-    if (content !== this.lastContent) {
-      this.lastContent = content
-      if (this.timer) {
-        clearTimeout(this.timer)
-        this.timer = null
+      const clearDebounce = () => {
+        if (debounceTimer) {
+          clearTimeout(debounceTimer)
+          debounceTimer = null
+        }
       }
 
-      // Return false but start debounce timer
-      this.timer = setTimeout(() => {
-        if (this.resolveComplete) {
-          this.resolveComplete()
-        }
-      }, this.debounceMs)
-
-      return false
-    }
-
-    // Content unchanged - check if debounce period elapsed
-    // This is handled by the timer, so return false for synchronous check
-    return false
-  }
-
-  /**
-   * Wait for completion using debounce + timeout.
-   * More reliable than synchronous check for streaming content.
-   */
-  waitForCompletion(element: Element, getContent: () => string): Promise<void> {
-    console.log("[AI Chat Translator] waitForCompletion: start polling")
-    return new Promise((resolve) => {
-      this.reset()
-      this.resolveComplete = resolve
-      let initialPoll = true
+      const scheduleDebounce = () => {
+        clearDebounce()
+        debounceTimer = setTimeout(() => {
+          console.log("[AI Chat Translator] waitForCompletion: content stable")
+          resolve()
+        }, this.debounceMs)
+      }
 
       const poll = () => {
-        const content = getContent()
         const now = Date.now()
+        if (!startTime) startTime = now
 
-        if (!this.startTime) this.startTime = now
-
-        // Timeout
-        if (now - this.startTime > this.timeoutMs) {
-          console.log("[AI Chat Translator] waitForCompletion: timeout")
+        if (now - startTime > this.totalTimeoutMs) {
+          clearDebounce()
+          console.log("[AI Chat Translator] waitForCompletion: total timeout")
           resolve()
           return
         }
 
-        if (content !== this.lastContent) {
-          initialPoll = false
-          this.lastContent = content
-          if (this.timer) clearTimeout(this.timer)
-          this.timer = setTimeout(() => {
-            console.log("[AI Chat Translator] waitForCompletion: debounce fired")
-            resolve()
-          }, this.debounceMs)
-        } else if (initialPoll && !content) {
-          initialPoll = false
-          console.log("[AI Chat Translator] waitForCompletion: empty content, resolving immediately")
+        if (!element.isConnected) {
+          clearDebounce()
+          console.log("[AI Chat Translator] waitForCompletion: element detached, resolving")
           resolve()
           return
         }
 
-        initialPoll = false
+        const content = getContent()
+
+        if (content !== lastContent) {
+          lastContent = content
+          if (content.trim()) {
+            if (!hasHadContent) {
+              console.log("[AI Chat Translator] waitForCompletion: content appeared")
+            }
+            hasHadContent = true
+            scheduleDebounce()
+          }
+        }
+
         requestAnimationFrame(poll)
       }
 
       poll()
     })
   }
-
-  reset(): void {
-    if (this.timer) {
-      clearTimeout(this.timer)
-      this.timer = null
-    }
-    this.lastContent = ""
-    this.startTime = 0
-    this.resolveComplete = null
-  }
 }
 
 /**
- * Level 2: Site-specific detection.
+ * Site-specific completion detection.
  * Checks for UI indicators that streaming has completed.
  */
 export class ChatGPTCompletionDetector implements CompletionDetector {
@@ -134,22 +88,45 @@ export class ChatGPTCompletionDetector implements CompletionDetector {
     this.debounceDetector = debounceDetector
   }
 
-  check(element: Element, content: string): boolean {
-    // Check for "Stop generating" button - if present, still generating
-    const stopButton = document.querySelector('[data-testid="stop-button"]')
-    if (stopButton) {
-      return false
-    }
-
-    // Fallback to debounce detection
-    return this.debounceDetector.check(element, content)
-  }
-
-  reset(): void {
-    this.debounceDetector.reset()
-  }
-
   waitForCompletion(element: Element, getContent: () => string): Promise<void> {
-    return this.debounceDetector.waitForCompletion(element, getContent)
+    return new Promise((resolve) => {
+      let debounceTimer: ReturnType<typeof setTimeout> | null = null
+      let startTime = 0
+      let lastContent = ""
+
+      const clear = () => {
+        if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null }
+      }
+
+      const schedule = () => {
+        clear()
+        debounceTimer = setTimeout(() => resolve(), 800)
+      }
+
+      const poll = () => {
+        const now = Date.now()
+        if (!startTime) startTime = now
+
+        if (now - startTime > 45000) { clear(); resolve(); return }
+        if (!element.isConnected) { clear(); resolve(); return }
+
+        const content = getContent()
+
+        if (content !== lastContent) {
+          lastContent = content
+          if (!content.trim()) { requestAnimationFrame(poll); return }
+          const stopButton = document.querySelector('[data-testid="stop-button"]')
+          if (stopButton) {
+            requestAnimationFrame(poll)
+            return
+          }
+          schedule()
+        }
+
+        requestAnimationFrame(poll)
+      }
+
+      poll()
+    })
   }
 }

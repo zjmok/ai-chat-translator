@@ -232,51 +232,30 @@ async function handleInputTranslation(inputText: string): Promise<void> {
 }
 
 async function handleOutputTranslation(element: Element, retry = false): Promise<void> {
-  if (!adapter) return
+  if (!adapter || !completionDetector) return
 
   const settings = await getSettings()
   if (settings.translationMode === "off") return
 
   const messageId = adapter.getMessageId(element)
 
-  // Wait for content to appear (message may be an empty placeholder initially)
-  let responseText = adapter.getResponseText(element)
-  if (!responseText.trim()) {
-    console.log("[AI Chat Translator] Empty message, waiting for content...")
-    await new Promise<void>((resolve) => {
-      const checkContent = () => {
-        const text = adapter!.getResponseText(element)
-        if (text.trim()) {
-          resolve()
-        } else {
-          setTimeout(checkContent, 500)
-        }
-      }
-      setTimeout(resolve, 30000)
-      checkContent()
-    })
-    responseText = adapter.getResponseText(element)
-  }
-
-  console.log("[AI Chat Translator] handleOutputTranslation:", { messageId, textLen: responseText.length, text: responseText.substring(0, 50) })
-  if (!responseText.trim()) return
+  console.log("[AI Chat Translator] handleOutputTranslation:", { messageId })
 
   if (!retry && adapter.isTranslated(element)) {
     console.log("[AI Chat Translator] Output already translated, skipping")
     return
   }
 
-  console.log("[AI Chat Translator] Waiting for completion...")
-  if (completionDetector) {
-    await completionDetector.waitForCompletion(
-      element,
-      () => adapter!.getResponseText(element)
-    )
-  }
+  await completionDetector.waitForCompletion(
+    element,
+    () => adapter!.getResponseText(element)
+  )
 
   const finalText = adapter.getResponseText(element)
-  console.log("[AI Chat Translator] Final text after completion:", finalText.substring(0, 80))
-  if (!finalText.trim()) return
+  if (!finalText.trim()) {
+    console.log("[AI Chat Translator] Empty or detached element, skipping")
+    return
+  }
 
   try {
     const markdownContent = element.querySelector(".markdown")
