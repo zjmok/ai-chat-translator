@@ -89,6 +89,73 @@ export class ChatGPTAdapter implements SiteAdapter {
   }
 
   /**
+   * Get the Markdown text by intercepting ChatGPT's native copy button.
+   * ChatGPT's copy button writes both text/plain (markdown) and text/html
+   * to the clipboard. We intercept the clipboard write to get the raw markdown.
+   */
+  async getResponseMarkdown(element: Element): Promise<string> {
+    // Find the copy button in this message's action bar
+    const copyButton = element.querySelector('button[data-testid="copy-turn-action-button"]') ??
+      element.querySelector('button[aria-label*="Copy"]') ??
+      element.querySelector('button[aria-label*="copy"]')
+
+    if (!copyButton) {
+      console.log("[LF chatgpt] No copy button found, falling back to htmlToMarkdown")
+      return null
+    }
+
+    try {
+      // Intercept clipboard.writeText to capture the markdown
+      let capturedText: string | null = null
+      const originalWriteText = navigator.clipboard.writeText.bind(navigator.clipboard)
+
+      const tempWriteText = async (text: string) => {
+        capturedText = text
+        // Don't actually write to clipboard — just capture
+        return Promise.resolve()
+      }
+
+      // Temporarily replace clipboard.writeText
+      navigator.clipboard.writeText = tempWriteText
+
+      // Also intercept the copy event to capture text/plain data
+      const copyHandler = (e: ClipboardEvent) => {
+        const textData = e.clipboardData?.getData("text/plain")
+        if (textData) {
+          capturedText = textData
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }
+      document.addEventListener("copy", copyHandler, true)
+
+      // Click the copy button
+      copyButton.click()
+
+      // Wait a tick for the async clipboard write
+      await new Promise(resolve => setTimeout(resolve, 100))
+
+      // Restore original
+      navigator.clipboard.writeText = originalWriteText
+      document.removeEventListener("copy", copyHandler, true)
+
+      if (capturedText && capturedText.trim()) {
+        console.log("[LF chatgpt] Captured markdown from copy button:", {
+          len: capturedText.length,
+          preview: capturedText.substring(0, 200),
+        })
+        return capturedText
+      }
+
+      console.log("[LF chatgpt] Copy button did not produce text, falling back")
+      return null
+    } catch (error) {
+      console.log("[LF chatgpt] Copy button interception failed:", error)
+      return null
+    }
+  }
+
+  /**
    * Get the HTML content of the response for rendering.
    * This preserves list, table, code block structures.
    */

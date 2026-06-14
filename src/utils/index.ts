@@ -1,4 +1,5 @@
-export { protectText, restoreText, normalizeMarkdown, denormalizeMarkdown, type ProtectedSegment } from "./protector"
+export { translateMarkdown, extractTranslatableTexts } from "./markdown-ast"
+export { extractTranslatableSegments, extractTextWithPlaceholders, type TranslatableSegment } from "./dom-walker"
 
 export async function hashText(text: string): Promise<string> {
   const encoder = new TextEncoder()

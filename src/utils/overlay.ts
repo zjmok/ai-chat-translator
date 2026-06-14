@@ -89,9 +89,23 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   container.appendChild(langTag)
 
   // Render translated markdown to HTML
+  console.log("[LF overlay] createTranslationOverlay:", {
+    sourceLanguage,
+    targetLanguage,
+    translatedTextLen: translatedText.length,
+    translatedTextPreview: translatedText.substring(0, 200),
+    hasOriginalText: !!originalText,
+    hasOriginalHTML: !!originalHTML,
+    failed: !!failed,
+  })
+
   const translatedHTML = markdownToHtml(translatedText)
-  console.log("[AI Chat Translator] markdownToHtml input:", JSON.stringify(translatedText.substring(0, 100)))
-  console.log("[AI Chat Translator] markdownToHtml output:", JSON.stringify(translatedHTML.substring(0, 100)))
+  console.log("[LF overlay] markdownToHtml:", {
+    inputLen: translatedText.length,
+    inputPreview: translatedText.substring(0, 150),
+    outputLen: translatedHTML.length,
+    outputPreview: translatedHTML.substring(0, 200),
+  })
 
   // Translated text
   const translatedDiv = document.createElement("div")

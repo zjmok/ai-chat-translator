@@ -2,7 +2,8 @@ import type { SiteAdapter } from "./adapters/types"
 import { ChatGPTAdapter } from "./adapters/chatgpt"
 import { TranslatorManager } from "./providers/manager"
 import { DebounceDetector, ChatGPTCompletionDetector } from "./utils/completion"
-import { protectText, restoreText, normalizeMarkdown, denormalizeMarkdown, chunkText } from "./utils"
+import { translateMarkdown } from "./utils/markdown-ast"
+import { chunkText, hashText } from "./utils"
 import { getCachedTranslation, setCachedTranslation } from "./storage/cache"
 import { getSettings, storage } from "./storage/settings"
 import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown, getLangLabel } from "./utils/overlay"
@@ -115,47 +116,105 @@ function detectAdapter(): SiteAdapter | null {
   return null
 }
 
-async function translateText(text: string, source: Language, target: Language): Promise<string> {
+/**
+ * Translate user input text using Markdown AST.
+ * Only text nodes are translated; code, links, etc. are preserved.
+ */
+async function translateInputText(text: string, source: Language, target: Language): Promise<string> {
   if (!translator) throw new Error("Translator not initialized")
 
-  const { protectedText, segments } = protectText(text)
+  console.log("[LF input] translateInputText:", {
+    source,
+    target,
+    inputLen: text.length,
+    inputPreview: text.substring(0, 200),
+  })
 
-  const cacheProvider = translator.getAvailableProviders()[0]
-  const cached = await getCachedTranslation(protectedText, source, target, cacheProvider)
-  if (cached) {
-    console.log("[AI Chat Translator] Cache hit:", { source, target, textLen: text.length })
-    return restoreText(cached.translatedText, segments)
-  }
-
-  console.log("[AI Chat Translator] Cache miss, translating...", { chunks: chunkText(protectedText).length })
-
-  const chunks = chunkText(protectedText)
-  const translatedChunks: string[] = []
-
-  for (const chunk of chunks) {
-    const result = await translator.translate({
-      text: chunk,
-      sourceLanguage: source,
-      targetLanguage: target,
+  // Use Markdown AST: only translate text nodes, structure is preserved
+  const translated = await translateMarkdown(text, async (texts) => {
+    console.log("[LF input] translateMarkdown callback:", {
+      textCount: texts.length,
+      texts: texts.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
     })
 
-    console.log("[AI Chat Translator] Chunk translated:", { provider: result.provider, from: result.sourceLanguage, to: result.targetLanguage, len: result.translatedText.length })
-
-    await setCachedTranslation({
-      originalText: chunk,
-      translatedText: result.translatedText,
-      sourceLanguage: source,
-      targetLanguage: target,
-      provider: cacheProvider,
+    // Translate all text segments, potentially in chunks
+    const allText = texts.join("\n\n__LF_SEP__\n\n")
+    console.log("[LF input] joined text for translation:", {
+      len: allText.length,
+      preview: allText.substring(0, 200),
     })
 
-    translatedChunks.push(result.translatedText)
-  }
+    // Check cache first
+    const cacheProvider = translator.getAvailableProviders()[0]
+    const cached = await getCachedTranslation(allText, source, target, cacheProvider)
+    if (cached) {
+      console.log("[LF input] cache hit:", { source, target, textLen: text.length })
+      const split = cached.translatedText.split("\n\n__LF_SEP__\n\n")
+      console.log("[LF input] cache split result:", {
+        count: split.length,
+        expected: texts.length,
+        results: split.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
+      })
+      return split
+    }
 
-  console.log("[AI Chat Translator] Translation complete:", { chunks: chunks.length, totalLen: translatedChunks.reduce((a, c) => a + c.length, 0) })
+    const chunks = chunkText(allText)
+    console.log("[LF input] chunkText:", {
+      chunkCount: chunks.length,
+      chunks: chunks.map((c, i) => ({ i, len: c.length })),
+    })
 
-  const translatedProtected = translatedChunks.join("\n\n")
-  return restoreText(translatedProtected, segments)
+    const translatedChunks: string[] = []
+
+    for (let ci = 0; ci < chunks.length; ci++) {
+      const chunk = chunks[ci]
+      console.log(`[LF input] translating chunk ${ci + 1}/${chunks.length}:`, {
+        len: chunk.length,
+        preview: chunk.substring(0, 150),
+      })
+
+      const result = await translator.translate({
+        text: chunk,
+        sourceLanguage: source,
+        targetLanguage: target,
+      })
+
+      console.log(`[LF input] chunk ${ci + 1}/${chunks.length} translated:`, {
+        provider: result.provider,
+        from: result.sourceLanguage,
+        to: result.targetLanguage,
+        inputLen: chunk.length,
+        outputLen: result.translatedText.length,
+        outputPreview: result.translatedText.substring(0, 150),
+      })
+
+      await setCachedTranslation({
+        originalText: chunk,
+        translatedText: result.translatedText,
+        sourceLanguage: source,
+        targetLanguage: target,
+        provider: cacheProvider,
+      })
+
+      translatedChunks.push(result.translatedText)
+    }
+
+    const fullTranslated = translatedChunks.join("\n\n")
+    const split = fullTranslated.split("\n\n__LF_SEP__\n\n")
+    console.log("[LF input] split translated text back:", {
+      count: split.length,
+      expected: texts.length,
+      results: split.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
+    })
+    return split
+  })
+
+  console.log("[LF input] translateInputText result:", {
+    outputLen: translated.length,
+    outputPreview: translated.substring(0, 200),
+  })
+
+  return translated
 }
 
 async function handleInputTranslation(inputText: string): Promise<void> {
@@ -184,7 +243,7 @@ async function handleInputTranslation(inputText: string): Promise<void> {
 
     try {
       // Input: auto-detect source → site language
-      translated = await translateText(inputText, "auto", settings.siteLanguage)
+      translated = await translateInputText(inputText, "auto", settings.siteLanguage)
       console.log("[AI Chat Translator] Translated:", translated.substring(0, 100))
     } catch (translateError) {
       console.error("[AI Chat Translator] Translation failed:", translateError)
@@ -252,49 +311,167 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
   )
 
   const finalText = adapter.getResponseText(element)
+  console.log("[LF output] getResponseText:", {
+    messageId,
+    textLen: finalText.length,
+    textPreview: finalText.substring(0, 200),
+  })
+
   if (!finalText.trim()) {
-    console.log("[AI Chat Translator] Empty or detached element, skipping")
+    console.log("[LF output] Empty or detached element, skipping")
     return
   }
 
   try {
+    // Flow: Get Markdown → Markdown AST translate → Markdown → HTML (Marked)
+    // Priority: 1) Site's native copy button (most accurate)
+    //           2) htmlToMarkdown fallback (Turndown conversion)
+    let markdownText: string
     const markdownContent = element.querySelector(".markdown")
     const originalHTML = markdownContent?.innerHTML ?? ""
-    const markdownForTranslation = originalHTML ? htmlToMarkdown(originalHTML) : finalText
 
-    const normalizedMarkdown = normalizeMarkdown(markdownForTranslation)
-    const { protectedText, segments } = protectText(normalizedMarkdown)
+    if (adapter.getResponseMarkdown) {
+      console.log("[LF output] step0 - trying getResponseMarkdown (native copy button)")
+      const nativeMarkdown = await adapter.getResponseMarkdown(element)
+      if (nativeMarkdown) {
+        markdownText = nativeMarkdown
+        console.log("[LF output] step0 - got markdown from native copy button:", {
+          len: markdownText.length,
+          preview: markdownText.substring(0, 300),
+        })
+      } else {
+        // Fallback to htmlToMarkdown
+        markdownText = originalHTML ? htmlToMarkdown(originalHTML) : finalText
+        console.log("[LF output] step0 - native copy failed, using htmlToMarkdown fallback:", {
+          len: markdownText.length,
+          preview: markdownText.substring(0, 300),
+        })
+      }
+    } else {
+      // No getResponseMarkdown method, use htmlToMarkdown
+      markdownText = originalHTML ? htmlToMarkdown(originalHTML) : finalText
+      console.log("[LF output] step0 - no getResponseMarkdown, using htmlToMarkdown:", {
+        len: markdownText.length,
+        preview: markdownText.substring(0, 300),
+      })
+    }
 
-    console.log("[AI Chat Translator] Output translation: starting", { targetLang: settings.nativeLanguage, textLen: protectedText.length })
-    const result = await translator.translate({
-      text: protectedText,
-      sourceLanguage: "auto",
-      targetLanguage: settings.nativeLanguage,
+    // Use Markdown AST: translate only text nodes, structure is preserved
+    let detectedSourceLang: string = "en"
+    const translatedMarkdown = await translateMarkdown(markdownText, async (texts) => {
+      console.log("[LF output] step2 - extractFromTokens:", {
+        textCount: texts.length,
+        texts: texts.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
+      })
+
+      const allText = texts.join("\n\n__LF_SEP__\n\n")
+      console.log("[LF output] step3 - joined for translation:", {
+        len: allText.length,
+        preview: allText.substring(0, 300),
+      })
+
+      // Check cache
+      const cacheProvider = translator.getAvailableProviders()[0]
+      const cached = await getCachedTranslation(allText, "auto", settings.nativeLanguage, cacheProvider)
+      if (cached) {
+        console.log("[LF output] cache hit:", {
+          translatedLen: cached.translatedText.length,
+          translatedPreview: cached.translatedText.substring(0, 200),
+          sourceLanguage: cached.sourceLanguage,
+        })
+        detectedSourceLang = cached.sourceLanguage
+        const split = cached.translatedText.split("\n\n__LF_SEP__\n\n")
+        console.log("[LF output] cache split result:", {
+          count: split.length,
+          expected: texts.length,
+          results: split.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
+        })
+        return split
+      }
+
+      const chunks = chunkText(allText)
+      console.log("[LF output] step4 - chunkText:", {
+        chunkCount: chunks.length,
+        chunks: chunks.map((c, i) => ({ i, len: c.length })),
+      })
+
+      const translatedChunks: string[] = []
+
+      for (let ci = 0; ci < chunks.length; ci++) {
+        const chunk = chunks[ci]
+        console.log(`[LF output] step5 - translating chunk ${ci + 1}/${chunks.length}:`, {
+          len: chunk.length,
+          preview: chunk.substring(0, 150),
+        })
+
+        const result = await translator.translate({
+          text: chunk,
+          sourceLanguage: "auto",
+          targetLanguage: settings.nativeLanguage,
+        })
+
+        console.log(`[LF output] step6 - chunk ${ci + 1}/${chunks.length} translated:`, {
+          provider: result.provider,
+          from: result.sourceLanguage,
+          to: result.targetLanguage,
+          inputLen: chunk.length,
+          outputLen: result.translatedText.length,
+          outputPreview: result.translatedText.substring(0, 150),
+        })
+
+        detectedSourceLang = result.sourceLanguage
+
+        await setCachedTranslation({
+          originalText: chunk,
+          translatedText: result.translatedText,
+          sourceLanguage: result.sourceLanguage,
+          targetLanguage: settings.nativeLanguage,
+          provider: cacheProvider,
+        })
+
+        translatedChunks.push(result.translatedText)
+      }
+
+      const fullTranslated = translatedChunks.join("\n\n")
+      const split = fullTranslated.split("\n\n__LF_SEP__\n\n")
+      console.log("[LF output] step7 - split translated text back:", {
+        count: split.length,
+        expected: texts.length,
+        results: split.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
+      })
+      return split
     })
 
-    console.log("[AI Chat Translator] Output translated:", { provider: result.provider, from: result.sourceLanguage, to: result.targetLanguage, sourceDetected: result.sourceLanguage })
+    console.log("[LF output] step8 - translatedMarkdown:", {
+      len: translatedMarkdown.length,
+      preview: translatedMarkdown.substring(0, 300),
+      detectedSourceLang,
+    })
 
-    const detectedLang = normalizeLanguage(result.sourceLanguage)
+    const detectedLang = normalizeLanguage(detectedSourceLang)
     if (detectedLang === settings.nativeLanguage) {
-      console.log("[AI Chat Translator] Skip: detected language matches native language", { detected: detectedLang, native: settings.nativeLanguage })
+      console.log("[LF output] Skip: detected language matches native language", { detected: detectedLang, native: settings.nativeLanguage })
       adapter.markTranslated(element, messageId)
       return
     }
     if (!settings.translateVariants && getLanguageGroup(detectedLang) === getLanguageGroup(settings.nativeLanguage)) {
-      console.log("[AI Chat Translator] Skip: language variant group matches", { detected: detectedLang, native: settings.nativeLanguage, group: getLanguageGroup(detectedLang) })
+      console.log("[LF output] Skip: language variant group matches", { detected: detectedLang, native: settings.nativeLanguage, group: getLanguageGroup(detectedLang) })
       adapter.markTranslated(element, messageId)
       return
     }
 
-    console.log("[AI Chat Translator] Show translation UI", { detected: detectedLang, native: settings.nativeLanguage })
-    const restoredText = restoreText(result.translatedText, segments)
-    const translated = denormalizeMarkdown(restoredText)
+    console.log("[LF output] step9 - creating overlay:", {
+      detected: detectedLang,
+      native: settings.nativeLanguage,
+      translatedMarkdownLen: translatedMarkdown.length,
+      translatedMarkdownPreview: translatedMarkdown.substring(0, 200),
+    })
 
     const overlay = createTranslationOverlay({
-      sourceLanguage: result.sourceLanguage,
+      sourceLanguage: detectedSourceLang,
       targetLanguage: settings.nativeLanguage,
-      translatedText: translated,
-      originalText: markdownForTranslation,
+      translatedText: translatedMarkdown,
+      originalText: markdownText,
       originalHTML,
     })
 
@@ -304,8 +481,9 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
 
     insertTranslationOverlay(element, overlay)
     adapter.markTranslated(element, messageId)
+    console.log("[LF output] overlay inserted successfully")
   } catch (error) {
-    console.error("[AI Chat Translator] Output translation failed:", error)
+    console.error("[LF output] translation failed:", error)
     const markdownContent = element.querySelector(".markdown")
     const originalHTML = markdownContent?.innerHTML ?? ""
     const overlay = createTranslationOverlay({

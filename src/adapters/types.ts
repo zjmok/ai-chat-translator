@@ -23,6 +23,14 @@ export interface SiteAdapter {
   /** Get the text content of a response element */
   getResponseText(element: Element): string
 
+  /**
+   * Get the Markdown text of a response element.
+   * Preferred over htmlToMarkdown conversion because it uses
+   * the site's native copy functionality which produces more accurate Markdown.
+   * Falls back to getResponseText() if not available.
+   */
+  getResponseMarkdown?(element: Element): Promise<string>
+
   /** Check if a response element has already been translated */
   isTranslated(element: Element): boolean
 
