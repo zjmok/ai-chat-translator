@@ -27,6 +27,7 @@ export interface AppSettings {
   fallbackEnabled: boolean
   translateVariants: boolean  // 是否翻译同一语言变体（简体/繁体/粤语）
   theme: ThemeMode            // 主题模式：跟随系统/浅色/深色
+  takeOverSiteTheme: boolean  // 接管网站主题（切换主题时同步更改网站主题）
 }
 
 const SETTINGS_KEY = "app-settings"
@@ -40,6 +41,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   fallbackEnabled: true,
   translateVariants: false,
   theme: "system",
+  takeOverSiteTheme: true,
 }
 
 const DEFAULT_AI_SETTINGS: AIProviderSettings = {

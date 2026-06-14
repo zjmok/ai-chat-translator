@@ -331,6 +331,30 @@ function IndexPopup() {
                     <span>{t.label}</span>
                   </button>
                 ))}
+                <div style={{ borderTop: `1px solid ${getThemeBorder()}`, margin: "4px 0" }} />
+                <label style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 2,
+                  padding: "8px 12px",
+                  fontSize: 13,
+                  color: getThemeText(),
+                  cursor: "pointer",
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={settings.takeOverSiteTheme}
+                      onChange={(e) => {
+                        e.stopPropagation()
+                        update({ takeOverSiteTheme: e.target.checked })
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <span>接管网站</span>
+                  </div>
+                </label>
+                <div style={{ fontSize: 11, color: getThemeText(), opacity: 0.6, padding: "0px 12px 8px" }}>取消需要刷新页面</div>
               </div>
             )}
           </div>

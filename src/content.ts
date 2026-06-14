@@ -577,15 +577,15 @@ let unobserveTheme: (() => void) | null = null
 let systemThemeMediaQuery: MediaQueryList | null = null
 let systemThemeHandler: ((e: MediaQueryListEvent) => void) | null = null
 let currentThemeMode: ThemeMode = "system"
+let currentTakeOverSiteTheme: boolean = true
 
 function getSystemTheme(): "light" | "dark" {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
 }
 
-function applyTheme(themeMode: ThemeMode): void {
-  if (!adapter?.setTheme) return
-
+function applyTheme(themeMode: ThemeMode, takeOverSiteTheme: boolean = true): void {
   currentThemeMode = themeMode
+  currentTakeOverSiteTheme = takeOverSiteTheme
 
   // Remove previous system theme listener
   if (systemThemeMediaQuery && systemThemeHandler) {
@@ -601,28 +601,34 @@ function applyTheme(themeMode: ThemeMode): void {
   }
 
   const theme = themeMode === "system" ? getSystemTheme() : themeMode
-  console.log("[AI Chat Translator] Applying theme:", theme)
-  adapter.setTheme(theme)
+  console.log("[AI Chat Translator] Applying theme:", theme, "takeOver:", takeOverSiteTheme)
 
-  // Apply lf-dark class for CSS variables
+  // Always apply lf-dark class for overlay CSS variables
   document.documentElement.classList.toggle("lf-dark", theme === "dark")
+
+  // Only set site theme if takeOverSiteTheme is true and adapter supports it
+  if (takeOverSiteTheme && adapter?.setTheme) {
+    adapter.setTheme(theme)
+  }
 
   // Listen for system theme changes if mode is "system"
   if (themeMode === "system") {
     systemThemeMediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
     systemThemeHandler = (e: MediaQueryListEvent) => {
-      console.log("[AI Chat Translator] System theme changed:", e.matches ? "dark" : "light")
-      adapter?.setTheme?.(e.matches ? "dark" : "light")
+      const newTheme = e.matches ? "dark" : "light"
+      console.log("[AI Chat Translator] System theme changed:", newTheme)
       document.documentElement.classList.toggle("lf-dark", e.matches)
+      if (currentTakeOverSiteTheme) {
+        adapter?.setTheme?.(newTheme)
+      }
     }
     systemThemeMediaQuery.addEventListener("change", systemThemeHandler)
   }
 
   // Watch for theme being overridden by the site using adapter's observeTheme
-  if (adapter.observeTheme) {
+  // Only re-apply if takeOverSiteTheme is true
+  if (takeOverSiteTheme && adapter.observeTheme) {
     unobserveTheme = adapter.observeTheme((siteTheme) => {
-      if (currentThemeMode === "off") return
-
       const expectedTheme = currentThemeMode === "system" ? getSystemTheme() : currentThemeMode
 
       // If theme was changed by the site, re-apply our setting
@@ -657,13 +663,13 @@ async function init(): Promise<void> {
   console.log(`[AI Chat Translator] Initialized for ${adapter.name}`)
 
   // Apply theme
-  applyTheme(settings.theme)
+  applyTheme(settings.theme, settings.takeOverSiteTheme)
 
   // Watch for settings changes from popup
   storage.watch({
     "app-settings": (change) => {
-      const oldVal = { provider: "", fallbackEnabled: true, theme: "system" as ThemeMode, ...change.oldValue }
-      const newVal = { provider: "", fallbackEnabled: true, theme: "system" as ThemeMode, ...change.newValue }
+      const oldVal = { provider: "", fallbackEnabled: true, theme: "system" as ThemeMode, takeOverSiteTheme: true, ...change.oldValue }
+      const newVal = { provider: "", fallbackEnabled: true, theme: "system" as ThemeMode, takeOverSiteTheme: true, ...change.newValue }
 
       // Provider changes
       if (newVal.provider !== oldVal.provider || newVal.fallbackEnabled !== oldVal.fallbackEnabled) {
@@ -680,9 +686,9 @@ async function init(): Promise<void> {
       }
 
       // Theme changes
-      if (newVal.theme !== oldVal.theme) {
-        console.log("[AI Chat Translator] Theme changed:", newVal.theme)
-        applyTheme(newVal.theme)
+      if (newVal.theme !== oldVal.theme || newVal.takeOverSiteTheme !== oldVal.takeOverSiteTheme) {
+        console.log("[AI Chat Translator] Theme changed:", newVal.theme, "takeOver:", newVal.takeOverSiteTheme)
+        applyTheme(newVal.theme, newVal.takeOverSiteTheme)
       }
     }
   })
