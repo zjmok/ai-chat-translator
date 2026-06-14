@@ -1,6 +1,7 @@
 import type { Translator, TranslateRequest, TranslateResult, TranslatorConfig, Language } from "./types"
 import { GoogleFreeTranslator } from "./google-free"
 import { EdgeTranslator } from "./edge"
+import { AITranslator } from "./ai"
 
 export class TranslatorManager {
   private providers: Map<string, Translator> = new Map()
@@ -8,13 +9,14 @@ export class TranslatorManager {
 
   constructor(config?: Partial<TranslatorConfig>) {
     this.config = {
-      providers: ["google-free", "edge"],
+      providers: ["google-free", "edge", "ai"],
       fallbackEnabled: true,
       ...config,
     }
 
     this.registerProvider(new GoogleFreeTranslator())
     this.registerProvider(new EdgeTranslator())
+    this.registerProvider(new AITranslator())
   }
 
   private registerProvider(provider: Translator): void {

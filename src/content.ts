@@ -460,7 +460,7 @@ async function init(): Promise<void> {
   }
 
   const settings = await getSettings()
-  const allProviders = ["edge", "google-free"]
+  const allProviders = ["edge", "google-free", "ai"]
   const primaryProvider = settings.provider
   const fallbackProviders = allProviders.filter((p) => p !== primaryProvider)
   translator = new TranslatorManager({

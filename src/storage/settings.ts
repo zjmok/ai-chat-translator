@@ -5,6 +5,12 @@ const storage = new Storage()
 
 export type TranslationMode = "auto" | "semi-auto" | "off"
 
+export interface AIProviderSettings {
+  baseUrl: string
+  apiKey: string
+  model: string
+}
+
 export interface AppSettings {
   translationMode: TranslationMode
   nativeLanguage: Language    // 用户母语（输入时从此语言翻译，输出时翻译到此语言）
@@ -14,6 +20,7 @@ export interface AppSettings {
 }
 
 const SETTINGS_KEY = "app-settings"
+const AI_SETTINGS_KEY = "ai-provider-settings"
 
 const DEFAULT_SETTINGS: AppSettings = {
   translationMode: "auto",
@@ -21,6 +28,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   siteLanguage: "en",
   provider: "edge",
   fallbackEnabled: true,
+}
+
+const DEFAULT_AI_SETTINGS: AIProviderSettings = {
+  baseUrl: "",
+  apiKey: "",
+  model: "",
 }
 
 export async function getSettings(): Promise<AppSettings> {
@@ -33,6 +46,18 @@ export async function saveSettings(settings: Partial<AppSettings>): Promise<void
   const current = await getSettings()
   const updated = { ...current, ...settings }
   await storage.set(SETTINGS_KEY, updated)
+}
+
+export async function getAIProviderSettings(): Promise<AIProviderSettings> {
+  const settings = await storage.get(AI_SETTINGS_KEY)
+  if (!settings) return { ...DEFAULT_AI_SETTINGS }
+  return { ...DEFAULT_AI_SETTINGS, ...settings }
+}
+
+export async function saveAIProviderSettings(settings: Partial<AIProviderSettings>): Promise<void> {
+  const current = await getAIProviderSettings()
+  const updated = { ...current, ...settings }
+  await storage.set(AI_SETTINGS_KEY, updated)
 }
 
 export async function resetSettings(): Promise<void> {
