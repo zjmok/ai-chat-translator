@@ -203,7 +203,10 @@ export class GeminiAdapter implements SiteAdapter {
   observeMessages(
     callback: (element: Element, role: "user" | "assistant") => void
   ): () => void {
-    const observer = new MutationObserver((mutations) => {
+    const cleanups: (() => void)[] = []
+
+    // Main observer: detect new model-response / user-query nodes
+    const mainObserver = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
           if (!(node instanceof Element)) continue
@@ -247,12 +250,76 @@ export class GeminiAdapter implements SiteAdapter {
       document.querySelector("main") ??
       document.body
 
-    observer.observe(conversationContainer, {
+    mainObserver.observe(conversationContainer, {
       childList: true,
       subtree: true,
     })
+    cleanups.push(() => mainObserver.disconnect())
 
-    return () => observer.disconnect()
+    // Watch paginator clicks for multi-page response switching
+    const handleClick = (e: Event) => {
+      const target = e.target as Element
+      const paginatorBtn = target.closest("mat-paginator button")
+      if (!paginatorBtn) return
+
+      const modelResponse = paginatorBtn.closest("model-response")
+      if (!modelResponse) return
+
+      const messageContent = modelResponse.querySelector("message-content")
+      if (!messageContent) return
+
+      // Wait for Angular to finish updating the DOM after paginator click,
+      // then remove old overlay and re-translate.
+      // Use MutationObserver + debounce to detect when DOM is stable.
+      const markdownEl = messageContent.querySelector(".markdown.markdown-main-panel") ?? messageContent
+      let debounceTimer: ReturnType<typeof setTimeout> | null = null
+      const waitObserver = new MutationObserver(() => {
+        if (debounceTimer) clearTimeout(debounceTimer)
+        debounceTimer = setTimeout(() => {
+          waitObserver.disconnect()
+          debounceTimer = null
+
+          // Remove old overlay
+          const overlay = modelResponse.querySelector(".lf-translation-overlay")
+          if (overlay) overlay.remove()
+
+          // Clear translation mark
+          messageContent.removeAttribute(TRANSLATED_ATTR)
+
+          // Re-translate
+          callback(messageContent, "assistant")
+        }, 400)
+      })
+
+      waitObserver.observe(markdownEl, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      })
+
+      // Safety timeout: force re-translate after 3s even if DOM didn't settle
+      setTimeout(() => {
+        waitObserver.disconnect()
+        if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null }
+
+        // Only proceed if not already re-translated
+        if (!messageContent.hasAttribute(TRANSLATED_ATTR)) {
+          const overlay = modelResponse.querySelector(".lf-translation-overlay")
+          if (overlay) overlay.remove()
+          messageContent.removeAttribute(TRANSLATED_ATTR)
+          callback(messageContent, "assistant")
+        }
+      }, 3000)
+    }
+
+    conversationContainer.addEventListener("click", handleClick)
+    cleanups.push(() => conversationContainer.removeEventListener("click", handleClick))
+
+    return () => {
+      for (const cleanup of cleanups) {
+        cleanup()
+      }
+    }
   }
 
   private resolveResponseElement(node: Element): Element {
