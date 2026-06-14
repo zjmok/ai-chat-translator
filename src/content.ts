@@ -5,7 +5,7 @@ import { DebounceDetector, ChatGPTCompletionDetector } from "./utils/completion"
 import { protectText, restoreText, normalizeMarkdown, denormalizeMarkdown, chunkText } from "./utils"
 import { getCachedTranslation, setCachedTranslation } from "./storage/cache"
 import { getSettings } from "./storage/settings"
-import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown } from "./utils/overlay"
+import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown, getLangLabel } from "./utils/overlay"
 import type { Language } from "./providers/types"
 import { normalizeLanguage } from "./providers/types"
 import type { CompletionDetector } from "./utils/completion"
@@ -35,11 +35,11 @@ function showTranslationConfirmModal(
     const modal = document.createElement("div")
     modal.className = "lf-confirm-modal"
 
-    const langLabel = `${sourceLang.toUpperCase()} → ${targetLang.toUpperCase()}`
+    const langLabel = `${getLangLabel(sourceLang as Language)} → ${getLangLabel(targetLang as Language)}`
 
     modal.innerHTML = `
       <div class="lf-confirm-header">
-        <span class="lf-confirm-title">🌐 ${langLabel}</span>
+        <span class="lf-confirm-title">${langLabel}</span>
       </div>
       <div class="lf-confirm-body">
         <div class="lf-confirm-label">原文</div>
@@ -71,7 +71,6 @@ function showTranslationConfirmModal(
 
     resetBtn.addEventListener("click", () => {
       textarea.value = translatedText
-      textarea.focus()
     })
 
     sendBtn.addEventListener("click", () => {
@@ -79,12 +78,14 @@ function showTranslationConfirmModal(
     })
 
     cancelBtn.addEventListener("click", () => cleanup(null))
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) cleanup(null)
-    })
 
-    textarea.focus()
-    textarea.select()
+    const onKeydown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        document.removeEventListener("keydown", onKeydown)
+        cleanup(null)
+      }
+    }
+    document.addEventListener("keydown", onKeydown)
   })
 }
 
@@ -133,34 +134,46 @@ async function translateText(text: string, source: Language, target: Language): 
 
 async function handleInputTranslation(inputText: string): Promise<void> {
   if (!adapter || isTranslatingInput) {
-    console.log("[Lingua Flow] handleInputTranslation skipped:", { adapter: !!adapter, isTranslatingInput })
+    console.log("[AI Chat Translator] handleInputTranslation skipped:", { adapter: !!adapter, isTranslatingInput })
     return
   }
 
   if (!inputText.trim()) {
-    console.log("[Lingua Flow] Input text is empty, sending original")
+    console.log("[AI Chat Translator] Input text is empty, sending original")
     adapter.sendMessage()
     return
   }
 
   const settings = await getSettings()
-  console.log("[Lingua Flow] Translating:", { native: settings.nativeLanguage, site: settings.siteLanguage, mode: settings.translationMode, text: inputText.substring(0, 50) })
+  console.log("[AI Chat Translator] Translating:", { native: settings.nativeLanguage, site: settings.siteLanguage, mode: settings.translationMode, text: inputText.substring(0, 50) })
 
   isTranslatingInput = true
   try {
     // Save original text before translation
     lastUserOriginalText = inputText
 
-    // Input: auto-detect source → site language
-    const translated = await translateText(inputText, "auto", settings.siteLanguage)
-    console.log("[Lingua Flow] Translated:", translated.substring(0, 100))
+    let translated: string
+    let translationFailed = false
+
+    try {
+      // Input: auto-detect source → site language
+      translated = await translateText(inputText, "auto", settings.siteLanguage)
+      console.log("[AI Chat Translator] Translated:", translated.substring(0, 100))
+    } catch (translateError) {
+      console.error("[AI Chat Translator] Translation failed:", translateError)
+      translationFailed = true
+      translated = inputText
+    }
 
     // Semi-auto mode: show confirmation modal
     if (settings.translationMode === "semi-auto") {
+      if (translationFailed) {
+        alert("翻译失败，请检查翻译引擎设置")
+      }
       const result = await showTranslationConfirmModal(
         inputText,
         translated,
-        settings.nativeLanguage,
+        "auto",
         settings.siteLanguage
       )
       if (result === null) {
@@ -180,7 +193,7 @@ async function handleInputTranslation(inputText: string): Promise<void> {
     adapter.sendMessage()
     isSendingByExtension = false
   } catch (error) {
-    console.error("[Lingua Flow] Input translation failed:", error)
+    console.error("[AI Chat Translator] Input translation failed:", error)
     isSendingByExtension = true
     adapter.sendMessage()
     isSendingByExtension = false
@@ -195,7 +208,7 @@ async function handleOutputTranslation(element: Element): Promise<void> {
   const settings = await getSettings()
   if (settings.translationMode === "off") return
   if (adapter.isTranslated(element)) {
-    console.log("[Lingua Flow] Output already translated, skipping")
+    console.log("[AI Chat Translator] Output already translated, skipping")
     return
   }
 
@@ -204,7 +217,7 @@ async function handleOutputTranslation(element: Element): Promise<void> {
   // Wait for content to appear (message may be an empty placeholder initially)
   let responseText = adapter.getResponseText(element)
   if (!responseText.trim()) {
-    console.log("[Lingua Flow] Empty message, waiting for content...")
+    console.log("[AI Chat Translator] Empty message, waiting for content...")
     await new Promise<void>((resolve) => {
       const checkContent = () => {
         const text = adapter!.getResponseText(element)
@@ -220,10 +233,10 @@ async function handleOutputTranslation(element: Element): Promise<void> {
     responseText = adapter.getResponseText(element)
   }
 
-  console.log("[Lingua Flow] handleOutputTranslation:", { messageId, textLen: responseText.length, text: responseText.substring(0, 50) })
+  console.log("[AI Chat Translator] handleOutputTranslation:", { messageId, textLen: responseText.length, text: responseText.substring(0, 50) })
   if (!responseText.trim()) return
 
-  console.log("[Lingua Flow] Waiting for completion...")
+  console.log("[AI Chat Translator] Waiting for completion...")
   if (completionDetector) {
     await completionDetector.waitForCompletion(
       element,
@@ -232,7 +245,7 @@ async function handleOutputTranslation(element: Element): Promise<void> {
   }
 
   const finalText = adapter.getResponseText(element)
-  console.log("[Lingua Flow] Final text after completion:", finalText.substring(0, 80))
+  console.log("[AI Chat Translator] Final text after completion:", finalText.substring(0, 80))
   if (!finalText.trim()) return
 
   try {
@@ -240,17 +253,17 @@ async function handleOutputTranslation(element: Element): Promise<void> {
     const markdownContent = element.querySelector(".markdown")
     const originalHTML = markdownContent?.innerHTML ?? ""
     const markdownForTranslation = originalHTML ? htmlToMarkdown(originalHTML) : finalText
-    console.log("[Lingua Flow] STEP1 originalHTML length:", originalHTML.length, "first 200:", JSON.stringify(originalHTML.substring(0, 200)))
-    console.log("[Lingua Flow] STEP1 markdown:", JSON.stringify(markdownForTranslation.substring(0, 200)))
+    console.log("[AI Chat Translator] STEP1 originalHTML length:", originalHTML.length, "first 200:", JSON.stringify(originalHTML.substring(0, 200)))
+    console.log("[AI Chat Translator] STEP1 markdown:", JSON.stringify(markdownForTranslation.substring(0, 200)))
 
     // === STEP 1.5: Normalize Markdown syntax to prevent translation from stripping spaces ===
     const normalizedMarkdown = normalizeMarkdown(markdownForTranslation)
-    console.log("[Lingua Flow] STEP1.5 normalized:", JSON.stringify(normalizedMarkdown.substring(0, 200)))
+    console.log("[AI Chat Translator] STEP1.5 normalized:", JSON.stringify(normalizedMarkdown.substring(0, 200)))
 
     // === STEP 2: Protect code blocks, math, etc. ===
     const { protectedText, segments } = protectText(normalizedMarkdown)
-    console.log("[Lingua Flow] STEP2 protectedText:", JSON.stringify(protectedText.substring(0, 200)))
-    console.log("[Lingua Flow] STEP2 segments count:", segments.length, segments.map(s => s.type))
+    console.log("[AI Chat Translator] STEP2 protectedText:", JSON.stringify(protectedText.substring(0, 200)))
+    console.log("[AI Chat Translator] STEP2 segments count:", segments.length, segments.map(s => s.type))
 
     // === STEP 3: Translate ===
     const result = await translator.translate({
@@ -258,13 +271,13 @@ async function handleOutputTranslation(element: Element): Promise<void> {
       sourceLanguage: "auto",
       targetLanguage: settings.nativeLanguage,
     })
-    console.log("[Lingua Flow] STEP3 raw translated:", JSON.stringify(result.translatedText.substring(0, 200)))
-    console.log("[Lingua Flow] STEP3 detected source:", result.sourceLanguage)
+    console.log("[AI Chat Translator] STEP3 raw translated:", JSON.stringify(result.translatedText.substring(0, 200)))
+    console.log("[AI Chat Translator] STEP3 detected source:", result.sourceLanguage)
 
     // Skip if the response is already in the user's native language
     const detectedLang = normalizeLanguage(result.sourceLanguage)
     if (detectedLang === settings.nativeLanguage) {
-      console.log("[Lingua Flow] Response already in native language, skipping translation")
+      console.log("[AI Chat Translator] Response already in native language, skipping translation")
       adapter.markTranslated(element, messageId)
       return
     }
@@ -272,7 +285,7 @@ async function handleOutputTranslation(element: Element): Promise<void> {
     // === STEP 4: Restore protected segments and denormalize Markdown ===
     const restoredText = restoreText(result.translatedText, segments)
     const translated = denormalizeMarkdown(restoredText)
-    console.log("[Lingua Flow] STEP4 restored translated:", JSON.stringify(translated.substring(0, 200)))
+    console.log("[AI Chat Translator] STEP4 restored translated:", JSON.stringify(translated.substring(0, 200)))
 
     // === STEP 5: Create overlay (translatedText is Markdown, will be rendered to HTML) ===
     const overlay = createTranslationOverlay({
@@ -281,14 +294,14 @@ async function handleOutputTranslation(element: Element): Promise<void> {
       translatedText: translated,
       originalHTML,
     })
-    console.log("[Lingua Flow] STEP5 overlay created, children:", overlay.children.length, "innerHTML length:", overlay.innerHTML.length)
+    console.log("[AI Chat Translator] STEP5 overlay created, children:", overlay.children.length, "innerHTML length:", overlay.innerHTML.length)
 
     // === STEP 6: Insert overlay ===
     insertTranslationOverlay(element, overlay)
-    console.log("[Lingua Flow] STEP6 overlay inserted after element")
+    console.log("[AI Chat Translator] STEP6 overlay inserted after element")
     adapter.markTranslated(element, messageId)
   } catch (error) {
-    console.error("[Lingua Flow] Output translation failed:", error)
+    console.error("[AI Chat Translator] Output translation failed:", error)
     const markdownContent = element.querySelector(".markdown")
     const originalHTML = markdownContent?.innerHTML ?? ""
     const overlay = createTranslationOverlay({
@@ -308,12 +321,12 @@ function hookInputEvents(): void {
 
   const inputElement = adapter.getInputElement()
   if (!inputElement) {
-    console.log("[Lingua Flow] Input element not found, retrying in 1s...")
+    console.log("[AI Chat Translator] Input element not found, retrying in 1s...")
     setTimeout(hookInputEvents, 1000)
     return
   }
 
-  console.log("[Lingua Flow] Input element found:", inputElement.tagName, inputElement.id)
+  console.log("[AI Chat Translator] Input element found:", inputElement.tagName, inputElement.id)
 
   // Intercept at document level (capture phase) to beat React's delegated listeners.
   document.addEventListener("keydown", async (e: Event) => {
@@ -325,7 +338,7 @@ function hookInputEvents(): void {
     if (!input || (target !== input && !input.contains(target))) return
 
     const inputText = adapter!.getInputText()
-    console.log("[Lingua Flow] Enter intercepted, input:", JSON.stringify(inputText.substring(0, 100)))
+    console.log("[AI Chat Translator] Enter intercepted, input:", JSON.stringify(inputText.substring(0, 100)))
 
     ke.preventDefault()
     ke.stopPropagation()
@@ -352,7 +365,7 @@ function hookSendButton(): void {
     return
   }
 
-  console.log("[Lingua Flow] Send button hooked")
+  console.log("[AI Chat Translator] Send button hooked")
 
   document.addEventListener("click", async (e: Event) => {
     if (isSendingByExtension) return
@@ -363,7 +376,7 @@ function hookSendButton(): void {
     if (!btn || (target !== btn && !btn.contains(target))) return
 
     const inputText = adapter!.getInputText()
-    console.log("[Lingua Flow] Send button click intercepted, input:", JSON.stringify(inputText.substring(0, 100)))
+    console.log("[AI Chat Translator] Send button click intercepted, input:", JSON.stringify(inputText.substring(0, 100)))
 
     e.preventDefault()
     e.stopPropagation()
@@ -394,7 +407,7 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
   const originalText = lastUserOriginalText
   if (!originalText || originalText.length < 2) return
 
-  console.log("[Lingua Flow] handleUserMessageTranslation:", originalText.substring(0, 50))
+  console.log("[AI Chat Translator] handleUserMessageTranslation:", originalText.substring(0, 50))
 
   try {
     // Display the original text (before translation) in the overlay
@@ -410,7 +423,7 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
     // Clear after use
     lastUserOriginalText = ""
   } catch (error) {
-    console.error("[Lingua Flow] User message translation failed:", error)
+    console.error("[AI Chat Translator] User message translation failed:", error)
   }
 }
 
@@ -442,13 +455,16 @@ let unobserveResponses: (() => void) | null = null
 async function init(): Promise<void> {
   adapter = detectAdapter()
   if (!adapter) {
-    console.log("[Lingua Flow] No matching site adapter found")
+    console.log("[AI Chat Translator] No matching site adapter found")
     return
   }
 
   const settings = await getSettings()
+  const allProviders = ["edge", "google-free"]
+  const primaryProvider = settings.provider
+  const fallbackProviders = allProviders.filter((p) => p !== primaryProvider)
   translator = new TranslatorManager({
-    providers: [settings.provider],
+    providers: [primaryProvider, ...fallbackProviders],
     fallbackEnabled: settings.fallbackEnabled,
   })
 
@@ -459,7 +475,7 @@ async function init(): Promise<void> {
     completionDetector = debounceDetector
   }
 
-  console.log(`[Lingua Flow] Initialized for ${adapter.name}`)
+  console.log(`[AI Chat Translator] Initialized for ${adapter.name}`)
 
   const startHooks = () => {
     hookInputEvents()
@@ -479,7 +495,7 @@ async function init(): Promise<void> {
   setInterval(() => {
     if (location.href !== lastUrl) {
       lastUrl = location.href
-      console.log("[Lingua Flow] SPA navigation detected, re-hooking...")
+      console.log("[AI Chat Translator] SPA navigation detected, re-hooking...")
       setTimeout(startHooks, 1500)
     }
   }, 1000)

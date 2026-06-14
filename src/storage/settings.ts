@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   translationMode: "auto",
   nativeLanguage: "zh",
   siteLanguage: "en",
-  provider: "google-free",
+  provider: "edge",
   fallbackEnabled: true,
 }
 

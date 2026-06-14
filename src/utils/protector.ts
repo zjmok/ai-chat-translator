@@ -80,7 +80,7 @@ export function protectText(text: string): { protectedText: string; segments: Pr
     return placeholder
   })
 
-  console.log("[Lingua Flow] protectText: input length:", text.length, "output length:", result.length, "segments:", segments.length)
+  console.log("[AI Chat Translator] protectText: input length:", text.length, "output length:", result.length, "segments:", segments.length)
   return { protectedText: result, segments }
 }
 
@@ -93,9 +93,9 @@ export function restoreText(translatedText: string, segments: ProtectedSegment[]
     const before = result
     result = result.replace(segment.placeholder, segment.content)
     if (before === result) {
-      console.warn("[Lingua Flow] restoreText: placeholder NOT found:", JSON.stringify(segment.placeholder.substring(0, 30)), "type:", segment.type)
+      console.warn("[AI Chat Translator] restoreText: placeholder NOT found:", JSON.stringify(segment.placeholder.substring(0, 30)), "type:", segment.type)
     }
   }
-  console.log("[Lingua Flow] restoreText: input length:", translatedText.length, "output length:", result.length, "segments:", segments.length)
+  console.log("[AI Chat Translator] restoreText: input length:", translatedText.length, "output length:", result.length, "segments:", segments.length)
   return result
 }

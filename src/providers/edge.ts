@@ -1,6 +1,25 @@
 import type { Translator, TranslateRequest, TranslateResult, Language } from "./types"
 
-const EDGE_TRANSLATE_URL = "https://api.cognitive.microsofttranslator.com/translate"
+const AUTH_URL = "https://edge.microsoft.com/translate/auth"
+const TRANSLATE_URL = "https://api-edge.cognitive.microsofttranslator.com/translate"
+
+let cachedToken: string | null = null
+let tokenExpiry = 0
+
+async function getToken(): Promise<string> {
+  if (cachedToken && Date.now() < tokenExpiry) {
+    return cachedToken
+  }
+
+  const response = await fetch(AUTH_URL)
+  if (!response.ok) {
+    throw new Error(`Edge auth failed: ${response.status}`)
+  }
+
+  cachedToken = (await response.text()).trim()
+  tokenExpiry = Date.now() + 5 * 60 * 1000
+  return cachedToken
+}
 
 export class EdgeTranslator implements Translator {
   readonly name = "edge"
@@ -16,6 +35,8 @@ export class EdgeTranslator implements Translator {
     const sl = sourceLanguage === "auto" ? "" : sourceLanguage
     const tl = targetLanguage === "auto" ? "en" : targetLanguage
 
+    const token = await getToken()
+
     const params = new URLSearchParams({
       "api-version": "3.0",
       to: tl,
@@ -25,15 +46,17 @@ export class EdgeTranslator implements Translator {
       params.set("from", sl)
     }
 
-    const response = await fetch(`${EDGE_TRANSLATE_URL}?${params}`, {
+    const response = await fetch(`${TRANSLATE_URL}?${params}`, {
       method: "POST",
       headers: {
+        "Authorization": `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify([{ text }]),
     })
 
     if (!response.ok) {
+      cachedToken = null
       throw new Error(`Edge translation failed: ${response.status} ${response.statusText}`)
     }
 

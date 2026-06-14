@@ -1,8 +1,8 @@
-# AGENTS.md - Lingua Flow 项目指南
+# AGENTS.md - AI Chat Translator 项目指南
 
 ## 项目概述
 
-Lingua Flow 是一个浏览器扩展，在 ChatGPT、Gemini、Claude 等 AI 对话网站中实现实时翻译，用户全程使用母语。
+AI Chat Translator 是一个浏览器扩展，在 ChatGPT、Gemini、Claude 等 AI 对话网站中实现实时翻译，用户全程使用母语。
 
 **核心理念**：不是网页翻译工具，而是 AI 对话实时翻译助手。
 

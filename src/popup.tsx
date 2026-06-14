@@ -23,8 +23,8 @@ const TRANSLATION_MODES: { value: TranslationMode; label: string }[] = [
 ]
 
 const PROVIDERS = [
-  { value: "google-free", label: "Google Free" },
   { value: "edge", label: "Edge Translator" },
+  { value: "google-free", label: "Google Free" },
 ]
 
 function IndexPopup() {
@@ -46,7 +46,7 @@ function IndexPopup() {
 
   return (
     <div style={{ width: 320, padding: 16, fontFamily: "system-ui, sans-serif" }}>
-      <h2 style={{ margin: "0 0 16px 0", fontSize: 18 }}>🌐 Lingua Flow</h2>
+      <h2 style={{ margin: "0 0 16px 0", fontSize: 18 }}>AI Chat Translator</h2>
 
       <div style={{ marginBottom: 12 }}>
         <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
@@ -65,7 +65,7 @@ function IndexPopup() {
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
         <div style={{ flex: 1 }}>
           <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
-            我的语言
+            输出翻译语言
           </label>
           <select
             value={settings.nativeLanguage}
@@ -78,7 +78,7 @@ function IndexPopup() {
         </div>
         <div style={{ flex: 1 }}>
           <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
-            网站语言
+            模型输入语言
           </label>
           <select
             value={settings.siteLanguage}

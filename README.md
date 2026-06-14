@@ -1,4 +1,4 @@
-# Lingua Flow
+# AI Chat Translator
 
 AI 对话实时翻译助手 — 在 ChatGPT、Gemini、Claude 等 AI 对话网站中，用户全程使用母语。
 

@@ -16,7 +16,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
   auto: "Auto",
 }
 
-function getLangLabel(lang: Language): string {
+export function getLangLabel(lang: Language): string {
   return LANGUAGE_LABELS[lang] ?? lang.toUpperCase()
 }
 
@@ -70,7 +70,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   if (failed) {
     const failNotice = document.createElement("div")
     failNotice.className = "lf-fail-notice"
-    failNotice.textContent = `🌐 ⚠ ${getLangLabel(sourceLanguage)} → ${getLangLabel(targetLanguage)} Translation Failed`
+    failNotice.textContent = `⚠ ${getLangLabel(sourceLanguage)} → ${getLangLabel(targetLanguage)} Translation Failed`
     container.appendChild(failNotice)
     return container
   }
@@ -78,19 +78,43 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   // Language tag
   const langTag = document.createElement("div")
   langTag.className = "lf-lang-tag"
-  langTag.textContent = `🌐 ${getLangLabel(sourceLanguage)} → ${getLangLabel(targetLanguage)}`
+  langTag.textContent = `${getLangLabel(sourceLanguage)} → ${getLangLabel(targetLanguage)}`
   container.appendChild(langTag)
 
   // Render translated markdown to HTML
   const translatedHTML = markdownToHtml(translatedText)
-  console.log("[Lingua Flow] markdownToHtml input:", JSON.stringify(translatedText.substring(0, 100)))
-  console.log("[Lingua Flow] markdownToHtml output:", JSON.stringify(translatedHTML.substring(0, 100)))
+  console.log("[AI Chat Translator] markdownToHtml input:", JSON.stringify(translatedText.substring(0, 100)))
+  console.log("[AI Chat Translator] markdownToHtml output:", JSON.stringify(translatedHTML.substring(0, 100)))
 
   // Translated text
   const translatedDiv = document.createElement("div")
   translatedDiv.className = "lf-translated-text"
   translatedDiv.innerHTML = translatedHTML
   container.appendChild(translatedDiv)
+
+  // Copy button (only for left-aligned / assistant messages)
+  if (align === "left") {
+    const copyBtn = document.createElement("button")
+    copyBtn.className = "lf-copy-btn"
+    copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
+    copyBtn.title = "复制译文"
+
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(translatedText)
+        copyBtn.classList.add("lf-copied")
+        copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>`
+        setTimeout(() => {
+          copyBtn.classList.remove("lf-copied")
+          copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
+        }, 1500)
+      } catch (err) {
+        console.error("[AI Chat Translator] Copy failed:", err)
+      }
+    })
+
+    container.appendChild(copyBtn)
+  }
 
   return container
 }

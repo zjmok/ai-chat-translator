@@ -1,8 +1,8 @@
-/* Lingua Flow - Translation Overlay Styles */
+/* AI Chat Translator - Translation Overlay Styles */
 
 .lf-translation-overlay {
   margin: 8px 0;
-  padding: 10px 14px;
+  padding: 10px 14px 32px;
   border-left: 3px solid #4a9eff;
   border-radius: 4px;
   background: rgba(74, 158, 255, 0.06);
@@ -10,6 +10,7 @@
   line-height: 1.6;
   max-width: 100%;
   word-wrap: break-word;
+  position: relative;
 }
 
 .lf-lang-tag {
@@ -109,6 +110,34 @@
   border-left: none;
   border-right: 3px solid #4a9eff;
   text-align: right;
+}
+
+/* Copy Button */
+.lf-copy-btn {
+  position: absolute;
+  bottom: 6px;
+  left: 8px;
+  padding: 4px 6px;
+  background: transparent;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #888;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+}
+
+.lf-copy-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: #333;
+  border-color: #bbb;
+}
+
+.lf-copy-btn.lf-copied {
+  color: #22c55e;
+  border-color: #22c55e;
 }
 
 /* Confirmation Modal - Light Mode */
@@ -263,6 +292,44 @@
 
 /* Dark Mode */
 @media (prefers-color-scheme: dark) {
+  .lf-translation-overlay {
+    background: rgba(74, 158, 255, 0.1);
+    border-left-color: #4a9eff;
+  }
+
+  .lf-translated-text code {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .lf-translated-text pre {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .lf-translated-text th {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .lf-translated-text blockquote {
+    border-left-color: #555;
+    color: #aaa;
+  }
+
+  .lf-copy-btn {
+    border-color: #444;
+    color: #888;
+  }
+
+  .lf-copy-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ccc;
+    border-color: #666;
+  }
+
+  .lf-copy-btn.lf-copied {
+    color: #22c55e;
+    border-color: #22c55e;
+  }
+
   .lf-confirm-modal {
     background: #1e1e1e;
     border: 1px solid #333;

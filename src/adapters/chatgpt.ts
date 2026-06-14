@@ -31,7 +31,7 @@ export class ChatGPTAdapter implements SiteAdapter {
     const innerText = (input as HTMLElement).innerText
     const textContent = input.textContent
     const result = innerText?.trim() || textContent?.trim() || ""
-    console.log("[Lingua Flow] getInputText:", { innerText: innerText?.substring(0, 50), textContent: textContent?.substring(0, 50), result: result.substring(0, 50) })
+    console.log("[AI Chat Translator] getInputText:", { innerText: innerText?.substring(0, 50), textContent: textContent?.substring(0, 50), result: result.substring(0, 50) })
     return result
   }
 
@@ -54,14 +54,14 @@ export class ChatGPTAdapter implements SiteAdapter {
       document.execCommand("selectAll", false)
       document.execCommand("insertText", false, text)
     }
-    console.log("[Lingua Flow] setInputText done, new text:", this.getInputText().substring(0, 50))
+    console.log("[AI Chat Translator] setInputText done, new text:", this.getInputText().substring(0, 50))
   }
 
   sendMessage(): void {
     const sendButton = document.querySelector('[data-testid="send-button"]') ??
       document.querySelector('button[aria-label="Send prompt"]')
 
-    console.log("[Lingua Flow] sendMessage:", {
+    console.log("[AI Chat Translator] sendMessage:", {
       found: !!sendButton,
       disabled: sendButton instanceof HTMLButtonElement ? sendButton.disabled : 'N/A',
       ariaDisabled: sendButton?.getAttribute("aria-disabled"),
@@ -72,7 +72,7 @@ export class ChatGPTAdapter implements SiteAdapter {
     } else if (sendButton) {
       // Button might be disabled because ProseMirror state not updated
       // Try dispatching click event directly
-      console.log("[Lingua Flow] Send button disabled, trying dispatchEvent")
+      console.log("[AI Chat Translator] Send button disabled, trying dispatchEvent")
       sendButton.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
     }
   }
@@ -182,7 +182,7 @@ export class ChatGPTAdapter implements SiteAdapter {
               : node.querySelector?.('[data-message-author-role="assistant"]')
 
             if (assistantMsg) {
-              console.log("[Lingua Flow] New assistant message detected, isTranslated:", this.isTranslated(assistantMsg))
+              console.log("[AI Chat Translator] New assistant message detected, isTranslated:", this.isTranslated(assistantMsg))
               if (!this.isTranslated(assistantMsg)) {
                 callback(assistantMsg, "assistant")
               }
@@ -194,7 +194,7 @@ export class ChatGPTAdapter implements SiteAdapter {
               : node.querySelector?.('[data-message-author-role="user"]')
 
             if (userMsg && !userMsg.querySelector(".lf-translation-overlay")) {
-              console.log("[Lingua Flow] New user message detected")
+              console.log("[AI Chat Translator] New user message detected")
               callback(userMsg, "user")
             }
           }
@@ -207,7 +207,7 @@ export class ChatGPTAdapter implements SiteAdapter {
       document.querySelector('main') ??
       document.body
 
-    console.log("[Lingua Flow] Observing messages in:", conversationContainer.tagName, conversationContainer.className?.substring(0, 50))
+    console.log("[AI Chat Translator] Observing messages in:", conversationContainer.tagName, conversationContainer.className?.substring(0, 50))
 
     observer.observe(conversationContainer, {
       childList: true,
