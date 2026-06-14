@@ -72,6 +72,12 @@ export class ClaudeAdapter implements SiteAdapter {
   }
 
   getResponseText(element: Element): string {
+    // Get only content paragraphs, exclude tool use titles
+    const paragraphs = element.querySelectorAll(".font-claude-response-body")
+    if (paragraphs.length > 0) {
+      return Array.from(paragraphs).map(p => p.textContent ?? "").join("\n\n")
+    }
+    // Fallback: get all text from response container
     const responseEl = element.querySelector(".font-claude-response") ?? element
     return responseEl.textContent ?? ""
   }

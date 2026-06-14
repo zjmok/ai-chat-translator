@@ -1,7 +1,7 @@
 import { hashText } from "../utils"
 
 const DB_NAME = "lingua-flow-cache"
-const DB_VERSION = 1
+const DB_VERSION = 4
 const STORE_NAME = "translations"
 
 export interface CacheEntry {
@@ -19,10 +19,13 @@ function openDB(): Promise<IDBDatabase> {
     const request = indexedDB.open(DB_NAME, DB_VERSION)
     request.onupgradeneeded = () => {
       const db = request.result
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, { keyPath: "key" })
-        store.createIndex("timestamp", "timestamp", { unique: false })
+      // Delete old store and recreate with all indexes
+      if (db.objectStoreNames.contains(STORE_NAME)) {
+        db.deleteObjectStore(STORE_NAME)
       }
+      const store = db.createObjectStore(STORE_NAME, { keyPath: "key" })
+      store.createIndex("timestamp", "timestamp", { unique: false })
+      store.createIndex("translatedText", "translatedText", { unique: false })
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
@@ -82,6 +85,24 @@ export async function clearCache(): Promise<void> {
     const store = tx.objectStore(STORE_NAME)
     const request = store.clear()
     request.onsuccess = () => resolve()
+    request.onerror = () => reject(request.error)
+  })
+}
+
+export async function findOriginalByTranslated(
+  translatedText: string
+): Promise<string | null> {
+  const db = await openDB()
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly")
+    const store = tx.objectStore(STORE_NAME)
+    const index = store.index("translatedText")
+    const request = index.get(translatedText)
+    request.onsuccess = () => {
+      const result = request.result as CacheEntry | undefined
+      resolve(result?.originalText ?? null)
+    }
     request.onerror = () => reject(request.error)
   })
 }

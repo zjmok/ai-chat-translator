@@ -1,1 +1,1 @@
-export { getCachedTranslation, setCachedTranslation, clearCache, type CacheEntry } from "./cache"
+export { getCachedTranslation, setCachedTranslation, clearCache, findOriginalByTranslated, type CacheEntry } from "./cache"

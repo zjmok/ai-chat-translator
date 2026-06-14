@@ -3,10 +3,10 @@ import { ChatGPTAdapter } from "./adapters/chatgpt"
 import { GeminiAdapter } from "./adapters/gemini"
 import { ClaudeAdapter } from "./adapters/claude"
 import { TranslatorManager } from "./providers/manager"
-import { DebounceDetector, ChatGPTCompletionDetector } from "./utils/completion"
+import { DebounceDetector, ChatGPTCompletionDetector, ClaudeCompletionDetector, GeminiCompletionDetector } from "./utils/completion"
 import { translateMarkdown } from "./utils/markdown-ast"
 import { chunkText, hashText } from "./utils"
-import { getCachedTranslation, setCachedTranslation } from "./storage/cache"
+import { getCachedTranslation, setCachedTranslation, findOriginalByTranslated } from "./storage/cache"
 import { getSettings, storage } from "./storage/settings"
 import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown, markdownToHtml, getLangLabel } from "./utils/overlay"
 import type { Language } from "./providers/types"
@@ -147,6 +147,22 @@ function showTranslationConfirmModal(
   })
 }
 
+/**
+ * Extract original HTML from response element.
+ * Uses .font-claude-response-body for Claude (excludes tool use titles),
+ * falls back to .font-claude-response or .markdown for other sites.
+ */
+function extractOriginalHTML(element: Element): string {
+  const contentParagraphs = element.querySelectorAll(".font-claude-response-body")
+  if (contentParagraphs.length > 0) {
+    return Array.from(contentParagraphs).map(p => p.outerHTML).join("\n")
+  }
+  const markdownContent = element.querySelector(".font-claude-response") ??
+    element.querySelector(".markdown") ??
+    element
+  return markdownContent?.innerHTML ?? ""
+}
+
 function detectAdapter(): SiteAdapter | null {
   const adapters: SiteAdapter[] = [new ChatGPTAdapter(), new GeminiAdapter(), new ClaudeAdapter()]
   for (const a of adapters) {
@@ -274,9 +290,7 @@ async function handleInputTranslation(inputText: string): Promise<void> {
   isTranslatingInput = true
   setSendButtonLoading(true)
   try {
-    // Save original text before translation
     lastUserOriginalText = inputText
-
     let translated: string
     let translationFailed = false
 
@@ -366,10 +380,7 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
     // Priority: 1) Site's native copy button (most accurate)
     //           2) htmlToMarkdown fallback (Turndown conversion)
     let markdownText: string
-    const markdownContent = element.querySelector(".font-claude-response") ??
-      element.querySelector(".markdown") ??
-      element
-    const originalHTML = markdownContent?.innerHTML ?? ""
+    const originalHTML = extractOriginalHTML(element)
 
     if (adapter.getResponseMarkdown) {
       console.log("[LF output] step0 - trying getResponseMarkdown (native copy button)")
@@ -411,23 +422,25 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
         preview: allText.substring(0, 300),
       })
 
-      // Check cache
+      // Check cache (skip if retry)
       const cacheProvider = translator.getAvailableProviders()[0]
-      const cached = await getCachedTranslation(allText, "auto", settings.nativeLanguage, cacheProvider)
-      if (cached) {
-        console.log("[LF output] cache hit:", {
-          translatedLen: cached.translatedText.length,
-          translatedPreview: cached.translatedText.substring(0, 200),
-          sourceLanguage: cached.sourceLanguage,
-        })
-        detectedSourceLang = cached.sourceLanguage
-        const split = cached.translatedText.split("\n\n__LF_SEP__\n\n")
-        console.log("[LF output] cache split result:", {
-          count: split.length,
-          expected: texts.length,
-          results: split.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
-        })
-        return split
+      if (!retry) {
+        const cached = await getCachedTranslation(allText, "auto", settings.nativeLanguage, cacheProvider)
+        if (cached) {
+          console.log("[LF output] cache hit:", {
+            translatedLen: cached.translatedText.length,
+            translatedPreview: cached.translatedText.substring(0, 200),
+            sourceLanguage: cached.sourceLanguage,
+          })
+          detectedSourceLang = cached.sourceLanguage
+          const split = cached.translatedText.split("\n\n__LF_SEP__\n\n")
+          console.log("[LF output] cache split result:", {
+            count: split.length,
+            expected: texts.length,
+            results: split.map((t, i) => ({ i, len: t.length, preview: t.substring(0, 80) })),
+          })
+          return split
+        }
       }
 
       const chunks = chunkText(allText)
@@ -525,14 +538,16 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
     console.log("[LF output] overlay inserted successfully")
   } catch (error) {
     console.error("[LF output] translation failed:", error)
-    const markdownContent = element.querySelector(".markdown")
-    const originalHTML = markdownContent?.innerHTML ?? ""
+    const originalHTML = extractOriginalHTML(element)
     const overlay = createTranslationOverlay({
       sourceLanguage: settings.siteLanguage,
       targetLanguage: settings.nativeLanguage,
       translatedText: "",
       originalHTML,
       failed: true,
+    })
+    overlay.addEventListener("lf-retry", () => {
+      handleOutputTranslation(element, true)
     })
     insertOverlay(element, overlay, "assistant")
     adapter.markTranslated(element, messageId)
@@ -626,14 +641,21 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
   // Skip if already has overlay
   if (element.querySelector(".lf-translation-overlay")) return
 
-  // Use the saved original text before translation
-  const originalText = lastUserOriginalText
-  if (!originalText || originalText.length < 2) return
+  // Try lastUserOriginalText first (for current session messages)
+  let originalText = lastUserOriginalText || null
+
+  // Fall back to cache lookup (for messages after reload)
+  if (!originalText) {
+    const translatedText = element.textContent?.trim()
+    if (!translatedText || translatedText.length < 2) return
+    originalText = await findOriginalByTranslated(translatedText)
+  }
+
+  if (!originalText) return
 
   console.log("[AI Chat Translator] handleUserMessageTranslation:", originalText.substring(0, 50))
 
   try {
-    // Display the original text (before translation) in the overlay
     const overlay = createTranslationOverlay({
       sourceLanguage: "auto",
       targetLanguage: settings.siteLanguage,
@@ -665,11 +687,21 @@ function observeResponses(): () => void {
 async function processExistingMessages(): Promise<void> {
   if (!adapter) return
 
+  // Process assistant messages
   const elements = adapter.getResponseElements()
   for (const element of elements) {
     if (!adapter.isTranslated(element)) {
       await handleOutputTranslation(element)
     }
+  }
+
+  // Process user messages - insert overlay from cache
+  const settings = await getSettings()
+  if (settings.translationMode === "off") return
+
+  const userBubbles = document.querySelectorAll("[data-user-message-bubble]")
+  for (const bubble of userBubbles) {
+    await handleUserMessageTranslation(bubble)
   }
 }
 
@@ -694,6 +726,10 @@ async function init(): Promise<void> {
   const debounceDetector = new DebounceDetector()
   if (adapter.name === "chatgpt") {
     completionDetector = new ChatGPTCompletionDetector(debounceDetector)
+  } else if (adapter.name === "claude") {
+    completionDetector = new ClaudeCompletionDetector(debounceDetector)
+  } else if (adapter.name === "gemini") {
+    completionDetector = new GeminiCompletionDetector(debounceDetector)
   } else {
     completionDetector = debounceDetector
   }
