@@ -312,16 +312,20 @@ html[data-mode="dark"] body,
 .lf-confirm-modal {
   background: var(--lf-modal-bg);
   border-radius: 12px;
-  width: 400px;
+  width: 560px;
   max-width: 90vw;
+  height: 60vh;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .lf-confirm-header {
   padding: 16px 20px;
   border-bottom: 1px solid var(--lf-modal-border);
   background: var(--lf-modal-header-bg);
+  flex-shrink: 0;
 }
 
 .lf-confirm-title {
@@ -332,21 +336,28 @@ html[data-mode="dark"] body,
 
 .lf-confirm-body {
   padding: 16px 20px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
 }
 
 .lf-confirm-label {
   font-size: 12px;
   color: var(--lf-modal-label-color);
-  margin-bottom: 6px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+  flex-shrink: 0;
 }
 
 .lf-confirm-label-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  flex-shrink: 0;
+  margin-top: 4px;
 }
 
 .lf-confirm-label-row .lf-confirm-label {
@@ -388,8 +399,10 @@ html[data-mode="dark"] body,
   padding: 10px 12px;
   background: var(--lf-modal-text-bg);
   border-radius: 6px;
-  margin-bottom: 16px;
   word-break: break-word;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .lf-confirm-original-pre,
@@ -466,17 +479,27 @@ html[data-mode="dark"] body,
   padding: 10px 12px;
   border: 2px solid #4a9eff;
   border-radius: 6px;
-  margin-bottom: 16px;
-  resize: vertical;
+  resize: none;
   font-family: inherit;
   outline: none;
   box-sizing: border-box;
   background: var(--lf-modal-text-bg);
   color: var(--lf-modal-text-color);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .lf-confirm-textarea:focus {
   border-color: #2563eb;
+}
+
+.lf-confirm-textarea-error {
+  border-color: #ef4444 !important;
+}
+
+.lf-confirm-textarea-error:focus {
+  border-color: #dc2626 !important;
 }
 
 .lf-confirm-footer {
@@ -485,6 +508,7 @@ html[data-mode="dark"] body,
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+  flex-shrink: 0;
 }
 
 .lf-btn {

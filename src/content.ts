@@ -83,7 +83,7 @@ function showTranslationConfirmModal(
           <span class="lf-confirm-label">翻译</span>
           <button class="lf-btn-reset">重置</button>
         </div>
-        <textarea class="lf-confirm-textarea" rows="4"></textarea>
+        <textarea class="lf-confirm-textarea"></textarea>
       </div>
       <div class="lf-confirm-footer">
         <button class="lf-btn lf-btn-send-original">直接发送</button>
@@ -119,9 +119,22 @@ function showTranslationConfirmModal(
 
     resetBtn.addEventListener("click", () => {
       textarea.value = translatedText
+      textarea.classList.remove("lf-confirm-textarea-error")
+    })
+
+    textarea.addEventListener("input", () => {
+      if (textarea.value.trim()) {
+        textarea.classList.remove("lf-confirm-textarea-error")
+      }
     })
 
     sendBtn.addEventListener("click", () => {
+      if (!textarea.value.trim()) {
+        textarea.classList.add("lf-confirm-textarea-error")
+        textarea.placeholder = "翻译内容不能为空"
+        return
+      }
+      textarea.classList.remove("lf-confirm-textarea-error")
       cleanup({ text: textarea.value, action: "send" })
     })
 
@@ -139,6 +152,12 @@ function showTranslationConfirmModal(
       if (e.key === "Enter" && !e.shiftKey && document.activeElement !== textarea) {
         e.preventDefault()
         e.stopPropagation()
+        if (!textarea.value.trim()) {
+          textarea.classList.add("lf-confirm-textarea-error")
+          textarea.placeholder = "翻译内容不能为空"
+          return
+        }
+        textarea.classList.remove("lf-confirm-textarea-error")
         cleanup({ text: textarea.value, action: "send" })
       }
     }
@@ -255,13 +274,15 @@ async function handleInputTranslation(inputText: string): Promise<void> {
         adapter.setInputText(result.text)
       } else {
         // Send translated: cache the translation, show overlay with original
-        await setCachedTranslation({
-          originalText: cacheKey || inputText,
-          translatedText: result.text,
-          sourceLanguage: "auto",
-          targetLanguage: settings.siteLanguage,
-          provider: translator?.getAvailableProviders()[0] ?? "unknown",
-        })
+        if (result.text.trim()) {
+          await setCachedTranslation({
+            originalText: cacheKey || inputText,
+            translatedText: result.text,
+            sourceLanguage: "auto",
+            targetLanguage: settings.siteLanguage,
+            provider: translator?.getAvailableProviders()[0] ?? "unknown",
+          })
+        }
         adapter.setInputText(result.text)
       }
     } else {
