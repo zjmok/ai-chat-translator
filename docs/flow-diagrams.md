@@ -18,6 +18,10 @@
 │  │  hookEvents   │    │  handleUser...   │    │  storage.watch   │  │
 │  └───────────────┘    └──────────────────┘    └──────────────────┘  │
 │                                                                     │
+│  ┌───────────────┐                                                  │
+│  │  Playground   │    (独立浮窗，任意页面可用)                       │
+│  └───────────────┘                                                  │
+│                                                                     │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -32,36 +36,41 @@
                                    │
                                    ▼
                     ┌──────────────────────────┐
-                    │  1. detectAdapter()       │
-                    │     ChatGPT / Gemini /    │
-                    │     Claude 适配器匹配     │
-                    └──────────┬───────────────┘
-                               │
-                    ┌──────────▼───────────────┐
-                    │  2. 读取 settings         │
+                    │  1. 读取 settings         │
                     │     translationMode       │
                     │     provider              │
                     │     nativeLanguage        │
                     │     siteLanguage          │
+                    │     fallbackEnabled       │
+                    │     translateVariants     │
+                    │     theme / takeOver...   │
+                    │     playgroundEnabled     │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  3. TranslatorManager     │
+                    │  2. TranslatorManager     │
                     │     providers: [primary,  │
                     │       ...fallbacks]       │
-                    │     fallbackEnabled       │
+                    │     4 个引擎: edge /      │
+                    │     google-free / ai /    │
+                    │     universal-http        │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  4. TranslationManager    │
+                    │  3. TranslationManager    │
                     │     逐段翻译 + 独立缓存   │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  5. ExtractorChain        │
-                    │     Markdown 提取降级链   │
-                    │     NativeCopy → HTML →   │
-                    │     PlainText             │
+                    │  4. Playground.init()     │
+                    │     (所有页面可用)         │
+                    │     playgroundEnabled?    │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  5. detectAdapter()       │
+                    │     ChatGPT / Gemini /    │
+                    │     Claude 适配器匹配     │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
@@ -88,6 +97,8 @@
                     ┌──────────▼───────────────┐
                     │  8. storage.watch()       │
                     │     监听 settings 变更    │
+                    │     → 重建 TranslatorMgr  │
+                    │     → 切换主题            │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
@@ -139,6 +150,12 @@
                     ┌──────────▼───────────────┐
                     │  translateInputText()     │
                     │  (Markdown AST 翻译)      │
+                    │                           │
+                    │  markdown → marked.lexer  │
+                    │  → extractFromTokens      │
+                    │  → TranslationManager     │
+                    │    .translateBatch()      │
+                    │  → tokensToMarkdown       │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
@@ -179,7 +196,9 @@
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
+                    │  isSendingByExtension=true│
                     │  adapter.sendMessage()    │
+                    │  isSendingByExtension=false│
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
@@ -204,6 +223,7 @@
                     │  │  原文 (只读)             │ │
                     │  │  ─────────────────────── │ │
                     │  │  译文 (可编辑 textarea)  │ │
+                    │  │  [重新翻译] [重置]       │ │
                     │  │  ─────────────────────── │ │
                     │  │ [直接发送] [发送] [取消] │ │
                     │  └─────────────────────────┘ │
@@ -302,416 +322,451 @@
                     ┌──────────▼───────────────┐
                     │  completionDetector       │
                     │  .waitForCompletion()     │
-                    │  (adapter 专用检测器)     │
-                    └──────────┬───────────────┘
-                               │ 完成
-                    ┌──────────▼───────────────┐
-                    │  getResponseText(element) │
-                    │  获取纯文本               │
+                    │                           │
+                    │  ChatGPT: stop-button 检测│
+                    │  Gemini: footer 出现检测  │
+                    │  Claude: data-is-streaming│
+                    │           + send-btn 状态 │
+                    │  通用: debounce 稳定检测  │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  text 为空?               │──是──→ return
+                    │  adapter.getResponseText()│
+                    │  空文本?                  │──是──→ return
                     └──────────┬───────────────┘
                                │ 非空
                     ┌──────────▼───────────────┐
-```
-
-### Markdown 提取降级链 (ExtractorChain)
-
-```
-                    ┌──────────────────────────────────────────────┐
-                    │  ExtractorChain.extract(element)             │
-                    │  按顺序尝试，首个非空结果胜出                 │
-                    └──────────────────────┬───────────────────────┘
-                                           │
-                    ┌──────────────────────▼───────────────────────┐
-                    │  1. NativeCopyExtractor                       │
-                    │     adapter.getCopyButton?(element)           │
-                    │     → 拦截 clipboard.writeText                │
-                    │     → 点击复制按钮                            │
-                    │     → 捕获原始 Markdown                       │
-                    │     (ChatGPT/Claude 可用，Gemini 不可用)      │
-                    └──────────┬──────────────────────┬────────────┘
-                          成功 │                      │ 失败/无按钮
-                               ▼                      ▼
-                    ┌────────────────┐  ┌────────────────────────────┐
-                    │ return markdown│  │ 2. HtmlMarkdownExtractor   │
-                    └────────────────┘  │    adapter.getResponseHTML()│
-                                        │    → Turndown HTML→Markdown │
-                                        └──────┬─────────────┬───────┘
-                                           成功 │             │ 失败
-                                                ▼             ▼
-                                        ┌────────────┐ ┌──────────────┐
-                                        │ return md  │ │3. PlainText- │
-                                        └────────────┘ │  Extractor   │
-                                                       │  getResponse │
-                                                       │  Text()      │
-                                                       │  纯文本兜底  │
-                                                       └──────────────┘
-```
-
-### 翻译流程
-
-```
-                    ┌──────────────────────────┐
-                    │  markdownText            │
-                    │  (来自 ExtractorChain)   │
+                    │  ExtractorChain.extract() │
+                    │                           │
+                    │  1. HtmlMarkdownExtractor │
+                    │     getResponseHTML()     │
+                    │     → Turndown HTML→MD    │
+                    │                           │
+                    │  2. PlainTextExtractor    │
+                    │     getResponseText()     │
+                    │     → 纯文本兜底          │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
                     │  translateMarkdown()      │
                     │  (Markdown AST 翻译)      │
-                    │                          │
-                    │  1. marked.lexer()        │
-                    │  2. extractFromTokens()   │
-                    │  3. TranslationManager    │
-                    │     .translateBatch()     │
-                    │     逐段翻译 (无 SEP)     │
-                    │  4. segments[i].replace() │
-                    │  5. tokensToMarkdown()    │
+                    │                           │
+                    │  markdown → marked.lexer  │
+                    │  → extractFromTokens      │
+                    │  → TranslationManager     │
+                    │    .translateBatch()      │
+                    │  → tokensToMarkdown       │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  语言检测                 │
-                    │  normalizeLanguage()      │
-                    │  detected == native?      │──是──→ 跳过（已是母语）
+                    │  语言变体检测              │
+                    │  detectedSourceLang?      │
+                    │                           │
+                    │  detected == native?      │──是──→ markTranslated, return
+                    │                           │
+                    │  !translateVariants &&    │
+                    │  sameLanguageGroup?       │──是──→ markTranslated, return
                     └──────────┬───────────────┘
-                               │ 不同语言
+                               │ 需要翻译
                     ┌──────────▼───────────────┐
-                    │  语言变体同组?             │
-                    │  (zh/zh-hant/yue)         │──是──→ 跳过
-                    └──────────┬───────────────┘
-                               │ 不同组
-                    ┌──────────▼───────────────┐
-                    │  createTranslationOverlay()│
-                    │  ┌──────────────────────┐ │
-                    │  │ EN → 中文             │ │
-                    │  │ [纯文本] [Markdown]   │ │
-                    │  │ ────────────────────── │ │
-                    │  │ 翻译内容 (HTML渲染)   │ │
-                    │  │ ────────────────────── │ │
-                    │  │ [复制] [重新翻译]      │ │
-                    │  └──────────────────────┘ │
-                    └──────────┬───────────────┘
-                               │
-                    ┌──────────▼───────────────┐
-                    │  adapter.insertOverlay?() │
-                    │  或默认插入方式           │
+                    │  createTranslationOverlay │
+                    │  ┌─────────────────────┐ │
+                    │  │ 语言标签             │ │
+                    │  │ Auto → 中文          │ │
+                    │  │ ─────────────────── │ │
+                    │  │ 译文 (Markdown 渲染) │ │
+                    │  │ [文本/渲染] 切换     │ │
+                    │  │ [复制] [重试]        │ │
+                    │  └─────────────────────┘ │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  markTranslated(element)  │
+                    │  insertOverlay()          │
+                    │  adapter.insertOverlay?   │──是──→ adapter.insertOverlay()
+                    │                           │──否──→ insertTranslationOverlay()
+                    │                           │        (默认: after element)
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  adapter.markTranslated() │
+                    │  (data-lf-translated=id)  │
+                    └──────────────────────────┘
+```
+
+### 3.1 重试流程 (retry=true)
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  overlay "lf-retry" 事件触发                                        │
+│  handleOutputTranslation(element, retry=true)                       │
+└──────────────────────────────────┬──────────────────────────────────┘
+                                   │
+                    ┌──────────▼───────────────┐
+                    │  刷新 element 引用        │
+                    │  (虚拟滚动可能导致 DOM    │
+                    │   替换，通过 MESSAGE_ID_  │
+                    │   ATTR 重新查找)          │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  跳过 waitForCompletion   │
+                    │  (内容已完整)             │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  ExtractorChain.extract() │
+                    │  → translateMarkdown()    │
+                    │  → TranslationManager     │
+                    │    .translateBatch(       │
+                    │      skipCache=true)      │
+                    │  (强制重新翻译)           │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  替换旧 overlay           │
+                    │  (insertBefore/AfterWith  │
+                    │   Replace 自动处理)       │
                     └──────────────────────────┘
 ```
 
 ---
 
-## 四、用户消息 Overlay 管道 (handleUserMessageTranslation)
+## 四、用户消息翻译管道 (handleUserMessageTranslation)
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │  observeResponses() → role === "user"                               │
-│  → handleUserMessageTranslation(element)                            │
+│  handleUserMessageTranslation(element)                              │
 └──────────────────────────────────┬──────────────────────────────────┘
                                    │
                     ┌──────────▼───────────────┐
-                    │  translationMode == "off"?│──是──→ return
+                    │  已有 .lf-translation-   │
+                    │  overlay?                │──是──→ return
                     └──────────┬───────────────┘
                                │ 否
                     ┌──────────▼───────────────┐
-                    │  已有 overlay?            │──是──→ return
-                    └──────────┬───────────────┘
-                               │ 无
-                    ┌──────────▼───────────────┐
-                    │  lastUserOriginalText != ""│
-                    │  (当前会话直接发送的)     │
-                    └──────┬──────────┬────────┘
-                     有    │          │  无
-                           ▼          ▼
-                    使用内存值     查缓存
-                    lastUser...   findOriginalByTranslated()
-                           │          │
-                           └────┬─────┘
-                                │
-                    ┌───────────▼──────────────┐
-                    │  originalText 找到?       │
-                    └──────┬──────────┬────────┘
-                     是    │          │  否 → return
-                           ▼
-                    ┌──────────────────────────┐
-                    │  createTranslationOverlay()│
-                    │  (align=right, 纯文本)   │
+                    │  查找原文 (优先级):       │
+                    │                           │
+                    │  1. dataset.lfOriginalText │
+                    │     (Angular 重渲染后     │
+                    │      仍保留)              │
+                    │                           │
+                    │  2. lastUserOriginalText  │
+                    │     (当前会话内存)         │
+                    │                           │
+                    │  3. findOriginalByTranslated│
+                    │     (IndexedDB 反向查找)   │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  adapter.insertOverlay?() │
-                    │  或默认插入方式           │
+                    │  originalText?           │──否──→ return
+                    └──────────┬───────────────┘
+                               │ 有
+                    ┌──────────▼───────────────┐
+                    │  dataset.lfOriginalText = │
+                    │  originalText             │
+                    │  (持久化到 DOM，防重渲染) │
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  lastUserOriginalText = ""│
-                    │  (清空，防止重复使用)     │
+                    │  createTranslationOverlay │
+                    │  align="right"            │
+                    │  (用户消息右对齐)         │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  insertOverlay()          │
+                    │  (adapter.insertOverlay)  │
                     └──────────────────────────┘
 ```
 
 ---
 
-## 五、Markdown AST 翻译核心 (translateMarkdown)
+## 五、Markdown AST 翻译流程
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│  translateMarkdown(text, translateFn)                               │
+│  translateMarkdown(markdown, translateFn)                           │
 └──────────────────────────────────┬──────────────────────────────────┘
                                    │
                     ┌──────────▼───────────────┐
-                    │  1. marked.lexer(text)    │
-                    │  解析为 Token 树          │
-                    │  [heading, paragraph,     │
-                    │   table, list, code,      │
-                    │   blockquote, ...]        │
+                    │  marked.lexer(markdown)   │
+                    │  → Token[]                │
                     └──────────┬───────────────┘
-                               │ tokens
+                               │
                     ┌──────────▼───────────────┐
-                    │  2. extractFromTokens()   │
-                    │  递归提取可翻译文本节点    │
-                    │                          │
-                    │  跳过:                    │
-                    │    - code (代码块)        │
-                    │    - codespan (行内代码)  │
-                    │    - html (原始 HTML)     │
-                    │                          │
-                    │  翻译:                    │
-                    │    - heading → 文本       │
-                    │    - paragraph → 文本     │
-                    │    - strong/em/del → 内联 │
-                    │    - link → 文本 (URL 不翻)│
-                    │    - image → alt (URL不翻) │
-                    │    - list_item → 项文本   │
-                    │    - table → 单元格文本   │
-                    │    - blockquote → 引用文本 │
-                    │                          │
-                    │  → [{text, replace}, ...] │
+                    │  extractFromTokens()      │
+                    │  递归遍历 Token 树        │
+                    │                           │
+                    │  翻译: heading/paragraph/ │
+                    │    strong/em/del/text/    │
+                    │    link/image(alt)/      │
+                    │    list/table/           │
+                    │    blockquote            │
+                    │                           │
+                    │  跳过: code/codespan/    │
+                    │    html/hr/space         │
                     └──────────┬───────────────┘
-                               │ segments
+                               │
                     ┌──────────▼───────────────┐
-                    │  3. translateFn(texts)    │
-                    │  (外部回调执行翻译)        │
-                    │                          │
+                    │  TextSegment[]            │
+                    │  { text, replace() }      │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  translateFn(texts)       │
+                    │  → translations[]         │
+                    │                           │
+                    │  实际调用:                 │
+                    │  TranslationManager       │
+                    │    .translateBatch()      │
+                    │  → 逐段查缓存/翻译/缓存  │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  segments[i].replace(     │
+                    │    translations[i])       │
+                    │  (原地修改 Token 树)      │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  tokensToMarkdown()       │
+                    │  从修改后的 Token 树      │
+                    │  重构 Markdown 字符串     │
+                    │                           │
+                    │  compact 模式:            │
+                    │  原文无空行分隔 → 单换行  │
+                    │  原文有空行分隔 → 双换行  │
+                    └──────────────────────────┘
+```
+
+---
+
+## 六、TranslationManager 逐段翻译流程
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  TranslationManager.translateBatch(texts, target, skipCache)        │
+└──────────────────────────────────┬──────────────────────────────────┘
+                                   │
+                    ┌──────────▼───────────────┐
+                    │  for each text in texts:  │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  skipCache?               │
+                    │  ─否─→ getCachedTranslation│
+                    │         (text, target,    │
+                    │          provider)         │
+                    │         命中? ─是─→ 使用  │
+                    └──────────┬───────────────┘
+                               │ 未命中 / skipCache
+                    ┌──────────▼───────────────┐
+                    │  chunkText(text)          │
+                    │  (maxChars=4500)          │
+                    │                           │
+                    │  切分策略:                 │
+                    │  1. 段落边界 (\n\n)       │
+                    │  2. 句子边界 (. )         │
+                    │  3. 换行边界 (\n)         │
+                    │  4. 强制切分 (maxChars)   │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  for each chunk:          │
+                    │  TranslatorManager        │
+                    │    .translate({           │
+                    │      text: chunk,         │
+                    │      targetLanguage       │
+                    │    })                     │
+                    │                           │
+                    │  容错: 首选引擎失败 →     │
+                    │  按顺序尝试下一个引擎      │
+                    │  (edge → google-free →    │
+                    │   ai → universal-http)    │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  translatedChunks.join(   │
+                    │    "\n\n")                │
+                    └──────────┬───────────────┘
+                               │
+                    ┌──────────▼───────────────┐
+                    │  setCachedTranslation()   │
+                    │  (skipCache=false 时)     │
+                    └──────────────────────────┘
+```
+
+---
+
+## 七、站点适配器 CompletionDetector 策略
+
+```
+┌──────────────┬───────────────────────────────────────────────────┐
+│  站点         │  完成检测策略                                     │
+├──────────────┼───────────────────────────────────────────────────┤
+│  ChatGPT     │  1. 检测 [data-testid="stop-button"] 是否存在     │
+│              │     存在 → 仍在生成，重置 debounce                  │
+│              │  2. stop-button 消失 + 内容稳定 → 完成             │
+│              │  3. 超时 45s 强制完成                              │
+├──────────────┼───────────────────────────────────────────────────┤
+│  Gemini      │  1. 检测 .response-container-footer 是否出现      │
+│              │     未出现 → 仍在生成，重置 debounce                │
+│              │  2. footer 出现 + 内容稳定 → 完成                  │
+│              │  3. 超时 45s 强制完成                              │
+├──────────────┼───────────────────────────────────────────────────┤
+│  Claude      │  1. 检测 data-is-streaming="true"                 │
+│              │     true → 仍在生成，重置 debounce                  │
+│              │  2. 检测 send button disabled 状态                 │
+│              │     disabled → 仍在生成                            │
+│              │  3. streaming=false + btn enabled + 稳定 → 完成    │
+│              │  4. 超时 120s 强制完成                             │
+└──────────────┴───────────────────────────────────────────────────┘
+```
+
+---
+
+## 八、Gemini 适配器特殊处理
+
+### 8.1 延迟用户消息插入
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  Gemini Angular 重渲染问题:                                         │
+│  model-response 出现时，Angular 会重新渲染 user-query，             │
+│  导致已插入的 overlay 丢失。                                         │
+│                                                                     │
+│  解决方案: 缓冲用户消息，等 assistant 消息出现后再插入 overlay       │
+└─────────────────────────────────────────────────────────────────────┘
+
+  MutationObserver 检测到 user-query
+         │
+         ▼
+  pendingUserMessages.push(userMsg)
+  (不立即插入 overlay)
+
+  MutationObserver 检测到 model-response
+         │
+         ▼
+  1. 取出所有 pendingUserMessages
+  2. 逐个 callback(userMsg, "user")  → 插入 overlay
+  3. callback(modelMsg, "assistant")  → 翻译回复
+  4. reprocessUserMessages()          → 修复被重渲染的 overlay
+```
+
+### 8.2 分页器重翻译
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  Gemini 多轮回复使用 mat-paginator 切换页面                          │
+│  切换后 Angular 重渲染内容区，overlay 丢失                           │
+└─────────────────────────────────────────────────────────────────────┘
+
+  用户点击 paginator 按钮
+         │
+         ▼
+  MutationObserver + debounce 等待 DOM 稳定
+         │
+         ▼
+  1. 移除旧 overlay
+  2. 清除 TRANSLATED_ATTR
+  3. callback(messageContent, "assistant")  → 重新翻译
+  4. reprocessUserMessages()
+```
+
+---
+
+## 九、Overlay 插入位置
+
+```
+┌──────────────┬───────────────────────────────────────────────────┐
+│  站点         │  assistant overlay 位置          │ user overlay 位置
+├──────────────┼──────────────────────────────────┼───────────────┤
+│  ChatGPT     │  默认: after element             │ 默认: after   │
+│              │  (无自定义 insertOverlay)         │               │
+├──────────────┼──────────────────────────────────┼───────────────┤
+│  Gemini      │  before .response-container-     │ before        │
+│              │  footer (操作按钮上方)            │ .luminous-    │
+│              │                                  │ actions-      │
+│              │                                  │ container     │
+├──────────────┼──────────────────────────────────┼───────────────┤
+│  Claude      │  before div[role="group"]        │ after         │
+│              │  [aria-label="Message actions"]  │ [data-user-   │
+│              │  (操作按钮上方)                   │ message-bubble│
+│              │                                  │ ]             │
+└──────────────┴──────────────────────────────────┴───────────────┘
+```
+
+---
+
+## 十、Playground 流程
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  Playground (所有页面可用，由 playgroundEnabled 控制)                │
+└──────────────────────────────────┬──────────────────────────────────┘
+                                   │
+                    ┌──────────▼───────────────┐
+                    │  浮动按钮 (可拖拽)        │
+                    │  右下角 24px 边距         │
+                    └──────────┬───────────────┘
+                               │ 点击
+                    ┌──────────▼───────────────┐
+                    │  翻译面板                 │
                     │  ┌─────────────────────┐ │
-                    │  │ TranslationManager  │ │
-                    │  │ .translateBatch()   │ │
-                    │  │                     │ │
-                    │  │ 逐段翻译:           │ │
-                    │  │  for each segment:  │ │
-                    │  │    查缓存 → 命中返回 │ │
-                    │  │    未命中:           │ │
-                    │  │    chunkText(text)   │ │
-                    │  │    逐 chunk 翻译    │ │
-                    │  │    写缓存           │ │
-                    │  │                     │ │
-                    │  │ 无 __LF_SEP__ 拼接  │ │
-                    │  │ 每段独立缓存+翻译   │ │
+                    │  │ 源文本 textarea      │ │
+                    │  │ [Translate] 按钮     │ │
+                    │  │ 译文结果区           │ │
+                    │  │ [目标语言] [Copy] [Clear]│
                     │  └─────────────────────┘ │
                     └──────────┬───────────────┘
-                               │ translatedTexts
-                    ┌──────────▼───────────────┐
-                    │  4. segments[i].replace() │
-                    │  写回 Token 树            │
-                    └──────────┬───────────────┘
-                               │ tokens (已翻译)
-                    ┌──────────▼───────────────┐
-                    │  5. tokensToMarkdown()    │
-                    │  重建 Markdown            │
-                    │  块级: \n\n               │
-                    │  表格: \n                 │
-                    │  列表: \n                 │
-                    │  嵌套列表: 缩进 2 空格    │
-                    └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  return translatedMarkdown│
+                    │  translateMarkdown()      │
+                    │  → TranslationManager     │
+                    │    .translateBatch()      │
+                    │  (与主流程共用同一实例)   │
                     └──────────────────────────┘
 ```
 
 ---
 
-## 六、翻译引擎层 (TranslatorManager)
+## 十一、设置变更管道
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│  TranslatorManager.translate(request)                               │
+│  storage.watch("app-settings")                                      │
 └──────────────────────────────────┬──────────────────────────────────┘
                                    │
                     ┌──────────▼───────────────┐
-                    │  1. isSupported()?        │
-                    │  检查 source/target 支持  │
-                    └──────┬──────────┬────────┘
-                     支持   │          │  不支持
-                            ▼          ▼
-                    ┌──────────┐  ┌──────────┐
-                    │ 继续     │  │ throw    │
-                    └────┬─────┘  └──────────┘
-                         │
-                    ┌────▼────────────────────┐
-                    │  2. 逐 Provider 尝试    │
-                    │                         │
-                    │  ┌────────────────────┐ │
-                    │  │ Provider 1         │ │
-                    │  │ (primary)          │ │
-                    │  └────────┬───────────┘ │
-                    │           │             │
-                    │  成功? ── 是 ──→ return  │
-                    │           │             │
-                    │  否       ▼             │
-                    │  ┌────────────────────┐ │
-                    │  │ Provider 2         │ │
-                    │  │ (fallback)         │ │
-                    │  └────────┬───────────┘ │
-                    │           │             │
-                    │  成功? ── 是 ──→ return  │
-                    │           │             │
-                    │  否       ▼             │
-                    │  ┌────────────────────┐ │
-                    │  │ Provider N         │ │
-                    │  │ (fallback)         │ │
-                    │  └────────┬───────────┘ │
-                    │           │             │
-                    │  全部失败 → throw        │
-                    └─────────────────────────┘
-```
-
----
-
-## 七、缓存系统
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  IndexedDB: lingua-flow-cache (DB_VERSION = 5)                     │
-│  Key: SHA-256(V1:originalText + sourceLang + targetLang + provider)│
-│  CACHE_KEY_VERSION = 1 (bump to invalidate all old entries)        │
-└──────────────────────────────────┬──────────────────────────────────┘
-                                   │
-           ┌───────────────────────┼───────────────────────┐
-           ▼                       ▼                       ▼
-    ┌─────────────┐        ┌─────────────┐        ┌─────────────┐
-    │  读缓存      │        │  写缓存      │        │  查原文      │
-    │  getCached.. │        │  setCached.. │        │  findOrig.. │
-    │             │        │             │        │             │
-    │  入口:       │        │  入口:       │        │  入口:       │
-    │  Translation │        │  Translation │        │  用户消息   │
-    │  Manager     │        │  Manager     │        │  Overlay    │
-    │  逐段查缓存  │        │  逐段写缓存  │        │             │
-    └─────────────┘        └─────────────┘        └─────────────┘
-```
-
-### 缓存写入时机
-
-| 管道 | 模式 | 写入时机 | 说明 |
-|------|------|---------|------|
-| 输入翻译 | auto | 发送译文前 | 翻译完成后统一写入 |
-| 输入翻译 | semi-auto (发送) | 用户确认后 | 用户编辑的译文才缓存 |
-| 输入翻译 | semi-auto (直接发送) | 不写入 | 使用原文，无需缓存 |
-| 输出翻译 | any | TranslationManager 逐段写入 | 每段独立缓存 |
-| 用户消息 | any | 不写入 | 只读取已有缓存 |
-
----
-
-## 八、设置变更管道 (storage.watch)
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  storage.watch({ "app-settings": callback })                        │
-└──────────────────────────────────┬──────────────────────────────────┘
-                                   │
-                    ┌──────────▼───────────────┐
-                    │  oldValue vs newValue     │
-                    └──────┬──────────┬────────┘
-                           │          │
-              ┌────────────▼───┐  ┌───▼────────────┐
-              │ Provider/      │  │ Theme 变更     │
-              │ Fallback 变更  │  │                │
-              └────────┬───────┘  └───┬────────────┘
-                       │              │
-              ┌────────▼───────┐  ┌───▼────────────┐
-              │ 重新创建       │  │ adapter.        │
-              │ TranslatorManager│  │ observeTheme() │
-              └────────────────┘  │ 更新 CSS 变量  │
-                                  └────────────────┘
-```
-
----
-
-## 九、SPA 导航检测
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  onUrlChange() — History API 拦截                                   │
-│                                                                     │
-│  拦截:                                                              │
-│    - history.pushState (SPA 路由跳转)                               │
-│    - history.replaceState (SPA 路由替换)                             │
-│    - popstate 事件 (浏览器前进/后退)                                 │
-│                                                                     │
-│  替代旧方案: setInterval(1000) URL 轮询                             │
-└──────────────────────────────────┬──────────────────────────────────┘
-                                   │ URL 变化
-                    ┌──────────▼───────────────┐
-                    │  setTimeout(1500ms)       │
-                    │  等待新页面 DOM 就绪       │
+                    │  provider / fallbackEnabled│
+                    │  变更?                    │──是──→ 重建 TranslatorManager
+                    │                           │        + TranslationManager
+                    │                           │        + Playground.setTM()
                     └──────────┬───────────────┘
                                │
                     ┌──────────▼───────────────┐
-                    │  hookInputEvents()        │
-                    │  重新绑定输入事件         │
-                    └──────────┬───────────────┘
-                               │
-                    ┌──────────▼───────────────┐
-                    │  observeResponses()       │
-                    │  重新绑定消息监听         │
-                    └──────────┬───────────────┘
-                               │
-                    ┌──────────▼───────────────┐
-                    │  processExistingMessages()│
-                    │  处理已有消息             │
+                    │  theme / takeOverSiteTheme│
+                    │  变更?                    │──是──→ applyTheme()
                     └──────────────────────────┘
 ```
 
 ---
 
-## 十、数据流格式变化总结
-
-### 输入管线
+## 十二、SPA 导航检测
 
 ```
-string (用户输入)
-  → string (Markdown AST 翻译后)
-  → string (写入输入框)
-```
-
-### 输出管线
-
-```
-Element (DOM)
-  → string (Markdown, ExtractorChain 降级提取)
-  → Token[] (marked lexer)
-  → string[] (可翻译文本节点)
-  → string[] (TranslationManager 逐段翻译)
-  → Token[] (写回 token 树)
-  → string (重建 Markdown)
-  → string (HTML, Marked 渲染)
-  → Element (overlay DOM)
-```
-
-### 缓存数据
-
-```
-IndexedDB Entry:
-  key: string              // SHA-256(V1:originalText + source + target + provider)
-  originalText: string     // 原文
-  translatedText: string   // 译文
-  sourceLanguage: string   // 源语言
-  targetLanguage: string   // 目标语言
-  provider: string         // 翻译引擎
-  timestamp: number        // 时间戳
+┌─────────────────────────────────────────────────────────────────────┐
+│  onUrlChange(callback)                                              │
+│  拦截 History API: pushState / replaceState / popstate              │
+└──────────────────────────────────┬──────────────────────────────────┘
+                                   │
+                                   ▼
+                    ┌──────────────────────────┐
+                    │  URL 变化 → 1.5s 延迟    │
+                    │  → startHooks()          │
+                    │    hookInputEvents()      │
+                    │    observeResponses()     │
+                    │    processExistingMessages│
+                    └──────────────────────────┘
 ```
