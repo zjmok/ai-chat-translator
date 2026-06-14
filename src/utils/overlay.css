@@ -24,34 +24,28 @@
 }
 
 /* Markdown rendered content styles */
-.lf-translated-text p,
-.lf-original-text p {
+.lf-translated-text p {
   margin: 4px 0;
 }
 
 .lf-translated-text ul,
-.lf-translated-text ol,
-.lf-original-text ul,
-.lf-original-text ol {
+.lf-translated-text ol {
   margin: 4px 0;
   padding-left: 20px;
 }
 
-.lf-translated-text li,
-.lf-original-text li {
+.lf-translated-text li {
   margin: 2px 0;
 }
 
-.lf-translated-text code,
-.lf-original-text code {
+.lf-translated-text code {
   background: rgba(0, 0, 0, 0.06);
   padding: 1px 4px;
   border-radius: 3px;
   font-size: 13px;
 }
 
-.lf-translated-text pre,
-.lf-original-text pre {
+.lf-translated-text pre {
   background: rgba(0, 0, 0, 0.06);
   padding: 8px 12px;
   border-radius: 4px;
@@ -59,36 +53,30 @@
   margin: 6px 0;
 }
 
-.lf-translated-text pre code,
-.lf-original-text pre code {
+.lf-translated-text pre code {
   background: none;
   padding: 0;
 }
 
-.lf-translated-text table,
-.lf-original-text table {
+.lf-translated-text table {
   border-collapse: collapse;
   margin: 6px 0;
   width: 100%;
 }
 
 .lf-translated-text th,
-.lf-translated-text td,
-.lf-original-text th,
-.lf-original-text td {
+.lf-translated-text td {
   border: 1px solid #ddd;
   padding: 4px 8px;
   text-align: left;
 }
 
-.lf-translated-text th,
-.lf-original-text th {
+.lf-translated-text th {
   background: rgba(0, 0, 0, 0.04);
   font-weight: 600;
 }
 
-.lf-translated-text blockquote,
-.lf-original-text blockquote {
+.lf-translated-text blockquote {
   border-left: 3px solid #ddd;
   margin: 6px 0;
   padding-left: 12px;
@@ -98,11 +86,7 @@
 .lf-translated-text h1,
 .lf-translated-text h2,
 .lf-translated-text h3,
-.lf-translated-text h4,
-.lf-original-text h1,
-.lf-original-text h2,
-.lf-original-text h3,
-.lf-original-text h4 {
+.lf-translated-text h4 {
   margin: 8px 0 4px;
   font-weight: 600;
 }
@@ -112,38 +96,19 @@
   font-weight: 500;
 }
 
-.lf-expand-btn {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 2px 8px;
-  font-size: 11px;
-  color: #888;
-  background: none;
-  border: 1px solid #ddd;
-  border-radius: 3px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.lf-expand-btn:hover {
-  background: #f0f0f0;
-  color: #555;
-}
-
 .lf-original-text {
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px dashed #ddd;
-  color: #999;
+  color: #666;
   font-size: 13px;
 }
 
-.lf-original-text.lf-visible {
-  display: block;
-}
-
-.lf-original-text.lf-collapsed {
-  display: none;
+/* Right-aligned for user input messages - same style as left, just aligned right */
+.lf-align-right {
+  border-left: none;
+  border-right: 3px solid #4a9eff;
+  text-align: right;
 }
 
 /* Input translation indicator */

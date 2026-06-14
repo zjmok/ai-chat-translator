@@ -33,5 +33,5 @@ export interface SiteAdapter {
   getMessageId(element: Element): string
 
   /** Observe new messages and call callback when they appear */
-  observeMessages(callback: (element: Element) => void): () => void
+  observeMessages(callback: (element: Element, role: "user" | "assistant") => void): () => void
 }

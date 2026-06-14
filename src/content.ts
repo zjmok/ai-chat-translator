@@ -16,6 +16,7 @@ let translator: TranslatorManager | null = null
 let completionDetector: CompletionDetector | null = null
 let isTranslatingInput = false
 let isSendingByExtension = false
+let lastUserOriginalText: string = ""
 
 function detectAdapter(): SiteAdapter | null {
   const adapters: SiteAdapter[] = [new ChatGPTAdapter()]
@@ -77,6 +78,9 @@ async function handleInputTranslation(inputText: string): Promise<void> {
 
   isTranslatingInput = true
   try {
+    // Save original text before translation
+    lastUserOriginalText = inputText
+
     // Input: auto-detect source → site language
     const translated = await translateText(inputText, "auto", settings.siteLanguage)
     console.log("[Lingua Flow] Translated:", translated.substring(0, 100))
@@ -186,7 +190,6 @@ async function handleOutputTranslation(element: Element): Promise<void> {
       targetLanguage: settings.nativeLanguage,
       translatedText: translated,
       originalHTML,
-      displayMode: settings.displayMode,
     })
     console.log("[Lingua Flow] STEP5 overlay created, children:", overlay.children.length, "innerHTML length:", overlay.innerHTML.length)
 
@@ -288,11 +291,48 @@ function hookSendButton(): void {
   }, true)
 }
 
+async function handleUserMessageTranslation(element: Element): Promise<void> {
+  if (!adapter || !translator) return
+
+  const settings = await getSettings()
+  if (settings.translationMode === "off") return
+
+  // Skip if already has overlay
+  if (element.querySelector(".lf-translation-overlay")) return
+
+  // Use the saved original text before translation
+  const originalText = lastUserOriginalText
+  if (!originalText || originalText.length < 2) return
+
+  console.log("[Lingua Flow] handleUserMessageTranslation:", originalText.substring(0, 50))
+
+  try {
+    // Display the original text (before translation) in the overlay
+    const overlay = createTranslationOverlay({
+      sourceLanguage: "auto",
+      targetLanguage: settings.siteLanguage,
+      translatedText: originalText,
+      align: "right",
+    })
+
+    element.after(overlay)
+
+    // Clear after use
+    lastUserOriginalText = ""
+  } catch (error) {
+    console.error("[Lingua Flow] User message translation failed:", error)
+  }
+}
+
 function observeResponses(): () => void {
   if (!adapter) return () => {}
 
-  return adapter.observeMessages((element) => {
-    handleOutputTranslation(element)
+  return adapter.observeMessages((element, role) => {
+    if (role === "assistant") {
+      handleOutputTranslation(element)
+    } else if (role === "user") {
+      handleUserMessageTranslation(element)
+    }
   })
 }
 

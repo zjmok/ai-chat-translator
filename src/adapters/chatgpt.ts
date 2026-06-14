@@ -171,7 +171,7 @@ export class ChatGPTAdapter implements SiteAdapter {
     return id
   }
 
-  observeMessages(callback: (element: Element) => void): () => void {
+  observeMessages(callback: (element: Element, role: "user" | "assistant") => void): () => void {
     const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
@@ -184,8 +184,18 @@ export class ChatGPTAdapter implements SiteAdapter {
             if (assistantMsg) {
               console.log("[Lingua Flow] New assistant message detected, isTranslated:", this.isTranslated(assistantMsg))
               if (!this.isTranslated(assistantMsg)) {
-                callback(assistantMsg)
+                callback(assistantMsg, "assistant")
               }
+            }
+
+            // Check if this is a new user message
+            const userMsg = node.matches?.('[data-message-author-role="user"]')
+              ? node
+              : node.querySelector?.('[data-message-author-role="user"]')
+
+            if (userMsg && !userMsg.querySelector(".lf-translation-overlay")) {
+              console.log("[Lingua Flow] New user message detected")
+              callback(userMsg, "user")
             }
           }
         }

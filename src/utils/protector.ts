@@ -9,15 +9,18 @@ const PLACEHOLDER_PREFIX = "\x00PROT"
 /**
  * Normalize Markdown list items and headings to prevent translation APIs
  * from stripping leading spaces/symbols. Restores them after translation.
+ *
+ * Uses distinct markers for ordered (OL) vs unordered (UL) lists so
+ * denormalizeMarkdown can restore the original list type.
  */
 export function normalizeMarkdown(text: string): string {
   return text
     // Preserve heading symbols: "### xxx" → "HEADING3_xxx"
     .replace(/^(#{1,6})\s*/gm, (_, hashes) => `HEADING${hashes.length}_`)
-    // Preserve list markers: "- xxx" or "* xxx" → "LISTITEM_xxx"
-    .replace(/^(\s*)([-*+])\s*/gm, "$1LISTITEM_")
-    // Preserve numbered list markers: "1. xxx" → "LISTITEM_xxx"
-    .replace(/^(\s*)(\d+\.)\s*/gm, "$1LISTITEM_")
+    // Preserve numbered list markers first: "1. xxx" → "OL1_xxx"
+    .replace(/^(\s*)(\d+)\.\s*/gm, "$1OL$2_")
+    // Preserve unordered list markers: "- xxx" or "* xxx" → "UL_xxx"
+    .replace(/^(\s*)([-*+])\s*/gm, "$1UL_")
     // Preserve blockquote markers: "> xxx" → "QUOTE_xxx"
     .replace(/^(\s*)>\s*/gm, "$1QUOTE_")
     // Preserve horizontal rules: "---" / "***" etc.
@@ -27,7 +30,10 @@ export function normalizeMarkdown(text: string): string {
 export function denormalizeMarkdown(text: string): string {
   return text
     .replace(/HEADING(\d)_/g, (_, n) => `${"#".repeat(Number(n))} `)
-    .replace(/LISTITEM_/g, "- ")
+    // Restore ordered lists: "OL1_内容" → "1. 内容"
+    .replace(/OL(\d+)_/g, "$1. ")
+    // Restore unordered lists
+    .replace(/UL_/g, "- ")
     .replace(/QUOTE_/g, "> ")
     .replace(/RULE_/g, "---")
 }

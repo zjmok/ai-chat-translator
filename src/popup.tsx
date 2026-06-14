@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import type { AppSettings, TranslationMode, DisplayMode } from "./storage/settings"
+import type { AppSettings, TranslationMode } from "./storage/settings"
 import { getSettings, saveSettings } from "./storage/settings"
 import type { Language } from "./providers/types"
 
@@ -20,12 +20,6 @@ const TRANSLATION_MODES: { value: TranslationMode; label: string }[] = [
   { value: "auto", label: "自动模式" },
   { value: "semi-auto", label: "半自动模式" },
   { value: "off", label: "关闭" },
-]
-
-const DISPLAY_MODES: { value: DisplayMode; label: string }[] = [
-  { value: "compact", label: "简洁模式" },
-  { value: "expanded", label: "展开模式" },
-  { value: "bilingual", label: "双语模式" },
 ]
 
 const PROVIDERS = [
@@ -63,20 +57,6 @@ function IndexPopup() {
           onChange={(e) => update({ translationMode: e.target.value as TranslationMode })}
           style={{ width: "100%", padding: 6, borderRadius: 4, border: "1px solid #ddd" }}>
           {TRANSLATION_MODES.map((m) => (
-            <option key={m.value} value={m.value}>{m.label}</option>
-          ))}
-        </select>
-      </div>
-
-      <div style={{ marginBottom: 12 }}>
-        <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
-          显示模式
-        </label>
-        <select
-          value={settings.displayMode}
-          onChange={(e) => update({ displayMode: e.target.value as DisplayMode })}
-          style={{ width: "100%", padding: 6, borderRadius: 4, border: "1px solid #ddd" }}>
-          {DISPLAY_MODES.map((m) => (
             <option key={m.value} value={m.value}>{m.label}</option>
           ))}
         </select>

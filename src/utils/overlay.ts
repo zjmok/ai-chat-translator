@@ -1,5 +1,4 @@
 import type { Language } from "../providers/types"
-import type { DisplayMode } from "../storage/settings"
 import TurndownService from "turndown"
 import { gfm } from "turndown-plugin-gfm"
 import { marked } from "marked"
@@ -51,7 +50,7 @@ export interface TranslationOverlayOptions {
   translatedText: string
   originalHTML?: string
   failed?: boolean
-  displayMode?: DisplayMode
+  align?: "left" | "right"
 }
 
 /**
@@ -63,10 +62,10 @@ export interface TranslationOverlayOptions {
  * - Marked renders translated Markdown back to HTML for display
  */
 export function createTranslationOverlay(options: TranslationOverlayOptions): HTMLElement {
-  const { sourceLanguage, targetLanguage, translatedText, originalHTML, failed, displayMode = "compact" } = options
+  const { sourceLanguage, targetLanguage, translatedText, failed, align = "left" } = options
 
   const container = document.createElement("div")
-  container.className = "lf-translation-overlay"
+  container.className = `lf-translation-overlay ${align === "right" ? "lf-align-right" : ""}`
 
   if (failed) {
     const failNotice = document.createElement("div")
@@ -87,79 +86,11 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   console.log("[Lingua Flow] markdownToHtml input:", JSON.stringify(translatedText.substring(0, 100)))
   console.log("[Lingua Flow] markdownToHtml output:", JSON.stringify(translatedHTML.substring(0, 100)))
 
-  if (displayMode === "bilingual") {
-    if (originalHTML) {
-      const originalDiv = document.createElement("div")
-      originalDiv.className = "lf-original-text lf-visible"
-      originalDiv.innerHTML = originalHTML
-      container.appendChild(originalDiv)
-    }
-    const translatedDiv = document.createElement("div")
-    translatedDiv.className = "lf-translated-text"
-    translatedDiv.innerHTML = translatedHTML
-    container.appendChild(translatedDiv)
-  } else if (displayMode === "expanded") {
-    const translatedDiv = document.createElement("div")
-    translatedDiv.className = "lf-translated-text"
-    translatedDiv.innerHTML = translatedHTML
-    container.appendChild(translatedDiv)
-
-    if (originalHTML) {
-      const expandBtn = document.createElement("button")
-      expandBtn.className = "lf-expand-btn"
-      expandBtn.textContent = "▲ 原文"
-      container.appendChild(expandBtn)
-
-      const originalDiv = document.createElement("div")
-      originalDiv.className = "lf-original-text lf-visible"
-      originalDiv.innerHTML = originalHTML
-      container.appendChild(originalDiv)
-
-      expandBtn.addEventListener("click", () => {
-        const isVisible = originalDiv.classList.contains("lf-visible")
-        if (isVisible) {
-          originalDiv.classList.remove("lf-visible")
-          originalDiv.classList.add("lf-collapsed")
-          expandBtn.textContent = "▼ 原文"
-        } else {
-          originalDiv.classList.remove("lf-collapsed")
-          originalDiv.classList.add("lf-visible")
-          expandBtn.textContent = "▲ 原文"
-        }
-      })
-    }
-  } else {
-    // Compact: translated only, original collapsed
-    const translatedDiv = document.createElement("div")
-    translatedDiv.className = "lf-translated-text"
-    translatedDiv.innerHTML = translatedHTML
-    container.appendChild(translatedDiv)
-
-    if (originalHTML) {
-      const expandBtn = document.createElement("button")
-      expandBtn.className = "lf-expand-btn"
-      expandBtn.textContent = "▼ 原文"
-      container.appendChild(expandBtn)
-
-      const originalDiv = document.createElement("div")
-      originalDiv.className = "lf-original-text lf-collapsed"
-      originalDiv.innerHTML = originalHTML
-      container.appendChild(originalDiv)
-
-      expandBtn.addEventListener("click", () => {
-        const isCollapsed = originalDiv.classList.contains("lf-collapsed")
-        if (isCollapsed) {
-          originalDiv.classList.remove("lf-collapsed")
-          originalDiv.classList.add("lf-visible")
-          expandBtn.textContent = "▲ 原文"
-        } else {
-          originalDiv.classList.remove("lf-visible")
-          originalDiv.classList.add("lf-collapsed")
-          expandBtn.textContent = "▼ 原文"
-        }
-      })
-    }
-  }
+  // Translated text
+  const translatedDiv = document.createElement("div")
+  translatedDiv.className = "lf-translated-text"
+  translatedDiv.innerHTML = translatedHTML
+  container.appendChild(translatedDiv)
 
   return container
 }
