@@ -2,7 +2,7 @@
   "name": "ai-chat-translator",
   "displayName": "AI Chat Translator",
   "version": "0.0.1",
-  "description": "A browser extension for real-time translation in AI chat websites.",
+  "description": "Use AI in different languages to escape the information cocoon.",
   "author": "zjmok <mzx0766@gmail.com>",
   "scripts": {
     "dev": "plasmo dev",
