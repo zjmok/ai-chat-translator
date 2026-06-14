@@ -2,7 +2,7 @@ import type { SiteAdapter } from "./adapters/types"
 import { ChatGPTAdapter } from "./adapters/chatgpt"
 import { TranslatorManager } from "./providers/manager"
 import { DebounceDetector, ChatGPTCompletionDetector } from "./utils/completion"
-import { protectText, restoreText, chunkText } from "./utils"
+import { protectText, restoreText, normalizeMarkdown, denormalizeMarkdown, chunkText } from "./utils"
 import { getCachedTranslation, setCachedTranslation } from "./storage/cache"
 import { getSettings } from "./storage/settings"
 import { createTranslationOverlay, insertTranslationOverlay, htmlToMarkdown } from "./utils/overlay"
@@ -149,8 +149,12 @@ async function handleOutputTranslation(element: Element): Promise<void> {
     console.log("[Lingua Flow] STEP1 originalHTML length:", originalHTML.length, "first 200:", JSON.stringify(originalHTML.substring(0, 200)))
     console.log("[Lingua Flow] STEP1 markdown:", JSON.stringify(markdownForTranslation.substring(0, 200)))
 
+    // === STEP 1.5: Normalize Markdown syntax to prevent translation from stripping spaces ===
+    const normalizedMarkdown = normalizeMarkdown(markdownForTranslation)
+    console.log("[Lingua Flow] STEP1.5 normalized:", JSON.stringify(normalizedMarkdown.substring(0, 200)))
+
     // === STEP 2: Protect code blocks, math, etc. ===
-    const { protectedText, segments } = protectText(markdownForTranslation)
+    const { protectedText, segments } = protectText(normalizedMarkdown)
     console.log("[Lingua Flow] STEP2 protectedText:", JSON.stringify(protectedText.substring(0, 200)))
     console.log("[Lingua Flow] STEP2 segments count:", segments.length, segments.map(s => s.type))
 
@@ -171,8 +175,9 @@ async function handleOutputTranslation(element: Element): Promise<void> {
       return
     }
 
-    // === STEP 4: Restore protected segments ===
-    const translated = restoreText(result.translatedText, segments)
+    // === STEP 4: Restore protected segments and denormalize Markdown ===
+    const restoredText = restoreText(result.translatedText, segments)
+    const translated = denormalizeMarkdown(restoredText)
     console.log("[Lingua Flow] STEP4 restored translated:", JSON.stringify(translated.substring(0, 200)))
 
     // === STEP 5: Create overlay (translatedText is Markdown, will be rendered to HTML) ===

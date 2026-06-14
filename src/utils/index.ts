@@ -1,4 +1,4 @@
-export { protectText, restoreText, type ProtectedSegment } from "./protector"
+export { protectText, restoreText, normalizeMarkdown, denormalizeMarkdown, type ProtectedSegment } from "./protector"
 
 export async function hashText(text: string): Promise<string> {
   const encoder = new TextEncoder()

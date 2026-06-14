@@ -7,6 +7,32 @@ export interface ProtectedSegment {
 const PLACEHOLDER_PREFIX = "\x00PROT"
 
 /**
+ * Normalize Markdown list items and headings to prevent translation APIs
+ * from stripping leading spaces/symbols. Restores them after translation.
+ */
+export function normalizeMarkdown(text: string): string {
+  return text
+    // Preserve heading symbols: "### xxx" → "HEADING3_xxx"
+    .replace(/^(#{1,6})\s*/gm, (_, hashes) => `HEADING${hashes.length}_`)
+    // Preserve list markers: "- xxx" or "* xxx" → "LISTITEM_xxx"
+    .replace(/^(\s*)([-*+])\s*/gm, "$1LISTITEM_")
+    // Preserve numbered list markers: "1. xxx" → "LISTITEM_xxx"
+    .replace(/^(\s*)(\d+\.)\s*/gm, "$1LISTITEM_")
+    // Preserve blockquote markers: "> xxx" → "QUOTE_xxx"
+    .replace(/^(\s*)>\s*/gm, "$1QUOTE_")
+    // Preserve horizontal rules: "---" / "***" etc.
+    .replace(/^(\s*)([-*_]{3,})\s*$/gm, "$1RULE_")
+}
+
+export function denormalizeMarkdown(text: string): string {
+  return text
+    .replace(/HEADING(\d)_/g, (_, n) => `${"#".repeat(Number(n))} `)
+    .replace(/LISTITEM_/g, "- ")
+    .replace(/QUOTE_/g, "> ")
+    .replace(/RULE_/g, "---")
+}
+
+/**
  * Protect code blocks, inline code, and math formulas from translation.
  * Returns the text with placeholders and the list of protected segments.
  */
