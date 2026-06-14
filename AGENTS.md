@@ -156,6 +156,7 @@ interface AppSettings {
   theme: ThemeMode                    // "system" | "light" | "dark"
   takeOverSiteTheme: boolean          // 是否接管站点主题
   playgroundEnabled: boolean          // 是否启用翻译 Playground
+  playgroundExcludedSites: string[]   // Playground 排除网站 (glob 模式)
 }
 ```
 
@@ -268,5 +269,5 @@ npm run package  # 打包 zip
 - 缓存 key 包含版本号（`CACHE_KEY_VERSION = 2`），升级时 bump 版本号即可自动失效旧缓存
 - 缓存 key 不再包含 `sourceLanguage`（v2 变更），格式为 `SHA-256(v2:text:targetLanguage:provider)`
 - IndexedDB 版本为 6，升级时会删除旧 store 重建
-- Playground 在所有页面可用（非 AI 对话网站也可使用），由 `playgroundEnabled` 设置控制
+- Playground 在所有页面可用（非 AI 对话网站也可使用），由 `playgroundEnabled` 设置控制，支持通过 `playgroundExcludedSites` 排除特定网站
 - `isSendingByExtension` 标志用于区分扩展自身触发的发送和用户手动发送，避免重复翻译

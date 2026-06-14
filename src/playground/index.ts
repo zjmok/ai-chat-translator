@@ -9,6 +9,40 @@ const SUPPORTED_LANGUAGES: Language[] = ["auto", "zh", "zh-hant", "yue", "en", "
 
 const EXCLUDED_PROTOCOLS = ["chrome:", "edge:", "about:", "chrome-extension:"]
 
+function matchSite(hostname: string, pathname: string, pattern: string): boolean {
+  const p = pattern.trim().toLowerCase()
+  if (!p) return false
+
+  // Pattern contains path: match both hostname and pathname
+  const slashIdx = p.indexOf("/")
+  if (slashIdx >= 0) {
+    const hostPart = p.substring(0, slashIdx)
+    const pathPart = p.substring(slashIdx)
+    return matchHostname(hostname, hostPart) && matchPath(pathname, pathPart)
+  }
+
+  // Hostname-only pattern
+  return matchHostname(hostname, p)
+}
+
+function matchHostname(hostname: string, pattern: string): boolean {
+  const h = hostname.toLowerCase()
+  if (pattern.startsWith("*.")) {
+    const base = pattern.substring(2)
+    return h === base || h.endsWith("." + base)
+  }
+  return h === pattern
+}
+
+function matchPath(pathname: string, pattern: string): boolean {
+  const path = pathname.toLowerCase()
+  if (pattern === "/*") return true
+  if (pattern.endsWith("/*")) {
+    return path === pattern.substring(0, pattern.length - 1) || path.startsWith(pattern.substring(0, pattern.length - 1))
+  }
+  return path === pattern
+}
+
 interface PlaygroundState {
   isOpen: boolean
   sourceLang: Language
@@ -63,6 +97,15 @@ export class Playground {
     return !EXCLUDED_PROTOCOLS.some((p) => location.protocol.startsWith(p))
   }
 
+  static async isExcludedByUser(): Promise<boolean> {
+    const settings = await getSettings()
+    const sites = settings.playgroundExcludedSites
+    if (!sites || sites.length === 0) return false
+    const hostname = location.hostname
+    const pathname = location.pathname
+    return sites.some((pattern) => matchSite(hostname, pathname, pattern))
+  }
+
   setTranslationManager(tm: TranslationManager): void {
     this.translationManager = tm
   }
@@ -86,12 +129,23 @@ export class Playground {
   private watchSettings(): void {
     storage.watch({
       "app-settings": (change) => {
-        const newVal = change.newValue as { theme?: ThemeMode; playgroundEnabled?: boolean } | undefined
+        const newVal = change.newValue as { theme?: ThemeMode; playgroundEnabled?: boolean; playgroundExcludedSites?: string[] } | undefined
         if (newVal?.theme) {
           this.applyTheme(newVal.theme)
         }
         if (newVal?.playgroundEnabled !== undefined) {
           this.setEnabled(newVal.playgroundEnabled)
+        }
+        if (newVal?.playgroundExcludedSites !== undefined) {
+          const sites = newVal.playgroundExcludedSites
+          const hostname = location.hostname
+          const pathname = location.pathname
+          const excluded = sites.some((pattern: string) => matchSite(hostname, pathname, pattern))
+          if (excluded && this.container) {
+            this.setEnabled(false)
+          } else if (!excluded && newVal.playgroundEnabled && !this.container) {
+            this.setEnabled(true)
+          }
         }
       }
     })

@@ -652,7 +652,7 @@ async function init(): Promise<void> {
   console.log("[LF] init: provider=%s fallback=%s", primaryProvider, settings.fallbackEnabled)
 
   // Initialize Playground (works on all pages)
-  if (Playground.isPageAllowed()) {
+  if (Playground.isPageAllowed() && !(await Playground.isExcludedByUser())) {
     const playground = Playground.getInstance()
     playground.setTranslationManager(translationManager)
     playground.init()

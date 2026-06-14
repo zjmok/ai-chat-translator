@@ -38,6 +38,7 @@ export interface AppSettings {
   theme: ThemeMode
   takeOverSiteTheme: boolean
   playgroundEnabled: boolean
+  playgroundExcludedSites: string[]
 }
 
 const SETTINGS_KEY = "app-settings"
@@ -58,6 +59,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
   takeOverSiteTheme: true,
   playgroundEnabled: false,
+  playgroundExcludedSites: [],
 }
 
 const DEFAULT_AI_SETTINGS: AIProviderSettings = {

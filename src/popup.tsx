@@ -475,10 +475,177 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
   )
 }
 
+function PlaygroundExcludedSitesModal({ onClose, theme }: { onClose: () => void; theme: ThemeMode }) {
+  const [sites, setSites] = useState<string[]>([])
+  const [inputValue, setInputValue] = useState("")
+  const [currentTabPattern, setCurrentTabPattern] = useState<string | null>(null)
+  const [hint, setHint] = useState<string | null>(null)
+
+  useEffect(() => {
+    getSettings().then((s) => setSites(s.playgroundExcludedSites || []))
+    detectCurrentTabSite()
+  }, [])
+
+  const detectCurrentTabSite = async () => {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+      if (!tab?.url) return
+      const url = new URL(tab.url)
+      const protocol = url.protocol
+      if (["chrome:", "edge:", "about:", "chrome-extension:"].some((p) => protocol.startsWith(p))) return
+      const hostname = url.hostname
+      if (!hostname) return
+      setCurrentTabPattern(hostnameToPattern(hostname))
+    } catch {}
+  }
+
+  const hostnameToPattern = (hostname: string): string => {
+    // IP address (v4 or v6) — no wildcard
+    const isIPv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
+    const isIPv6 = hostname.includes(":") || hostname === "localhost"
+    if (isIPv4 || isIPv6) return hostname
+    // Regular domain: use *.baseDomain
+    const parts = hostname.split(".")
+    if (parts.length <= 2) return `*.${hostname}`
+    // e.g. chat.openai.com → *.openai.com
+    return `*.${parts.slice(-2).join(".")}`
+  }
+
+  const isDark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+  const bgColor = isDark ? "#1e1e1e" : "#fff"
+  const textColor = isDark ? "#e0e0e0" : "#333"
+  const borderColor = isDark ? "#404040" : "#ddd"
+  const labelColor = isDark ? "#aaa" : "#666"
+  const mutedColor = isDark ? "#888" : "#999"
+  const inputBg = isDark ? "#2a2a2a" : "#fff"
+  const tagBg = isDark ? "#333" : "#f0f0f0"
+  const btnBg = isDark ? "#333" : "#f5f5f5"
+  const warnBg = isDark ? "#3a3000" : "#fff8d6"
+  const warnBorder = isDark ? "#665500" : "#f0d94e"
+  const warnText = isDark ? "#f0d94e" : "#8a6d00"
+
+  const showHint = (msg: string) => {
+    setHint(msg)
+    setTimeout(() => setHint(null), 3000)
+  }
+
+  const addSite = async (value?: string) => {
+    const val = (value ?? inputValue).trim().toLowerCase()
+    if (!val) return
+    if (sites.includes(val)) {
+      showHint(`"${val}" 已在排除列表中`)
+      return
+    }
+    const updated = [...sites, val]
+    setSites(updated)
+    setInputValue("")
+    await saveSettings({ playgroundExcludedSites: updated })
+  }
+
+  const addCurrentSite = async () => {
+    if (!currentTabPattern) return
+    await addSite(currentTabPattern)
+  }
+
+  const removeSite = async (site: string) => {
+    const updated = sites.filter((s) => s !== site)
+    setSites(updated)
+    await saveSettings({ playgroundExcludedSites: updated })
+  }
+
+  const btnStyle: React.CSSProperties = {
+    padding: "6px 12px", borderRadius: 4, border: `1px solid ${borderColor}`,
+    background: btnBg, fontSize: 12, cursor: "pointer", color: textColor,
+  }
+
+  return (
+    <div style={{
+      position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+      background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center",
+      justifyContent: "center", zIndex: 99999,
+    }} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div style={{
+        background: bgColor, borderRadius: 12, width: 360, maxHeight: "90vh",
+        boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
+        fontFamily: "system-ui, sans-serif",
+        display: "flex", flexDirection: "column",
+      }}>
+        <div style={{ padding: "12px 16px", borderBottom: `1px solid ${borderColor}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>Playground 排除网站</span>
+          <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
+        </div>
+        <div style={{ padding: "12px 16px", overflowY: "auto", flex: 1 }}>
+          {hint && (
+            <div style={{
+              background: warnBg, border: `1px solid ${warnBorder}`, borderRadius: 6,
+              padding: "6px 10px", marginBottom: 10, fontSize: 12, color: warnText,
+            }}>{hint}</div>
+          )}
+          {sites.length > 0 && (
+            <div style={{ marginBottom: 12 }}>
+              <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 6 }}>已排除网站</label>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {sites.map((site) => (
+                  <span key={site} style={{
+                    display: "inline-flex", alignItems: "center", gap: 4,
+                    padding: "4px 8px", borderRadius: 4, background: tagBg, fontSize: 12, color: textColor,
+                  }}>
+                    {site}
+                    <button onClick={() => removeSite(site)} style={{
+                      background: "none", border: "none", cursor: "pointer", color: mutedColor,
+                      fontSize: 14, padding: 0, lineHeight: 1,
+                    }}>&times;</button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          <div style={{ marginBottom: 10 }}>
+            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>添加排除网站</label>
+            <div style={{ display: "flex", gap: 6 }}>
+              <input
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") addSite() }}
+                placeholder="*.example.com"
+                style={{
+                  flex: 1, padding: "6px 8px", borderRadius: 4,
+                  border: `1px solid ${borderColor}`, fontSize: 13,
+                  boxSizing: "border-box", background: inputBg, color: textColor,
+                }}
+              />
+              <button onClick={() => addSite()} style={{
+                padding: "6px 12px", borderRadius: 4, border: `1px solid ${borderColor}`,
+                background: "#4a9eff", color: "#fff", fontSize: 12, cursor: "pointer",
+              }}>添加</button>
+            </div>
+          </div>
+          {currentTabPattern && (
+            <div style={{ marginBottom: 8 }}>
+              <button onClick={addCurrentSite} style={{
+                ...btnStyle,
+                width: "100%", textAlign: "center" as const,
+                background: isDark ? "#2a2a2a" : "#f8f8f8",
+              }}>
+                添加当前网站: {currentTabPattern}
+              </button>
+            </div>
+          )}
+          <div style={{ fontSize: 11, color: mutedColor, marginTop: 4, lineHeight: 1.6 }}>
+            支持 * 通配符，如 *.example.com 或 example.com/*<br />
+            内置忽略：chrome: / edge: / about: / chrome-extension:
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function IndexPopup() {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [showAISettings, setShowAISettings] = useState(false)
   const [showUniversalHTTPSettings, setShowUniversalHTTPSettings] = useState(false)
+  const [showPlaygroundExcludedSites, setShowPlaygroundExcludedSites] = useState(false)
   const [showThemeMenu, setShowThemeMenu] = useState(false)
   const [showSettingsMenu, setShowSettingsMenu] = useState(false)
   const [aiConfigured, setAiConfigured] = useState(false)
@@ -530,6 +697,9 @@ function IndexPopup() {
       case "dark": return "🌙"
     }
   }
+
+  const isPopupDark = settings.theme === "dark" || (settings.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+  const mutedColor = isPopupDark ? "#888" : "#999"
 
   const getThemeBg = () => {
     if (settings.theme === "dark") return "#1e1e1e"
@@ -903,6 +1073,19 @@ function IndexPopup() {
             onChange={(e) => update({ playgroundEnabled: e.target.checked })}
           />
           Translation Playground
+          <button
+            onClick={() => setShowPlaygroundExcludedSites(true)}
+            disabled={!settings.playgroundEnabled}
+            style={{
+              padding: "2px 6px", borderRadius: 4,
+              border: `1px solid ${getThemeBorder()}`,
+              background: settings.playgroundEnabled ? getThemeBg() : "transparent",
+              fontSize: 12, cursor: settings.playgroundEnabled ? "pointer" : "default",
+              color: settings.playgroundEnabled ? getThemeText() : mutedColor,
+              marginLeft: "auto",
+              opacity: settings.playgroundEnabled ? 1 : 0.4,
+            }}
+          >排除网站</button>
         </label>
         <div style={{ fontSize: 11, color: "#888", marginTop: 2, marginLeft: 22 }}>
           在任意网页显示翻译悬浮按钮
@@ -918,6 +1101,7 @@ function IndexPopup() {
 
       {showAISettings && <AISettingsModal onClose={() => setShowAISettings(false)} theme={settings.theme} />}
       {showUniversalHTTPSettings && <UniversalHTTPSettingsModal onClose={() => setShowUniversalHTTPSettings(false)} theme={settings.theme} />}
+      {showPlaygroundExcludedSites && <PlaygroundExcludedSitesModal onClose={() => setShowPlaygroundExcludedSites(false)} theme={settings.theme} />}
     </div>
   )
 }
