@@ -54,7 +54,8 @@ function showTranslationConfirmModal(
   originalText: string,
   translatedText: string,
   sourceLang: string,
-  targetLang: string
+  targetLang: string,
+  onRetranslate?: (originalText: string, targetLang: string) => Promise<string>
 ): Promise<{ text: string; action: "send" | "edit" | "send-original" } | null> {
   return new Promise((resolve) => {
     const overlay = document.createElement("div")
@@ -74,6 +75,7 @@ function showTranslationConfirmModal(
         <div class="lf-confirm-view lf-confirm-original-pre"></div>
         <div class="lf-confirm-label-row">
           <span class="lf-confirm-label">翻译</span>
+          <button class="lf-btn-retranslate">重新翻译</button>
           <button class="lf-btn-reset">重置</button>
         </div>
         <textarea class="lf-confirm-textarea"></textarea>
@@ -91,6 +93,8 @@ function showTranslationConfirmModal(
     const textarea = modal.querySelector(".lf-confirm-textarea") as HTMLTextAreaElement
     textarea.value = translatedText
 
+    let currentTranslated = translatedText
+
     overlay.appendChild(modal)
     document.body.appendChild(overlay)
 
@@ -98,6 +102,7 @@ function showTranslationConfirmModal(
     modal.focus()
 
     const resetBtn = modal.querySelector(".lf-btn-reset")!
+    const retranslateBtn = modal.querySelector(".lf-btn-retranslate")!
     const sendBtn = modal.querySelector(".lf-btn-send")!
     const sendOriginalBtn = modal.querySelector(".lf-btn-send-original")!
     const cancelBtn = modal.querySelector(".lf-btn-cancel")!
@@ -108,8 +113,25 @@ function showTranslationConfirmModal(
     }
 
     resetBtn.addEventListener("click", () => {
-      textarea.value = translatedText
+      textarea.value = currentTranslated
       textarea.classList.remove("lf-confirm-textarea-error")
+    })
+
+    retranslateBtn.addEventListener("click", async () => {
+      if (!onRetranslate) return
+      retranslateBtn.classList.add("lf-btn-retranslate-loading")
+      retranslateBtn.textContent = "翻译中..."
+      try {
+        const newTranslation = await onRetranslate(originalText, targetLang)
+        currentTranslated = newTranslation
+        textarea.value = newTranslation
+        textarea.classList.remove("lf-confirm-textarea-error")
+      } catch {
+        console.log("[LF] retranslate failed")
+      } finally {
+        retranslateBtn.classList.remove("lf-btn-retranslate-loading")
+        retranslateBtn.textContent = "重新翻译"
+      }
     })
 
     textarea.addEventListener("input", () => {
@@ -163,16 +185,16 @@ function detectAdapter(): SiteAdapter | null {
   return null
 }
 
-async function translateInputText(text: string, target: Language): Promise<{ translated: string; cacheKey: string }> {
+async function translateInputText(text: string, target: Language, skipCache = false): Promise<{ translated: string; cacheKey: string }> {
   if (!translationManager) throw new Error("TranslationManager not initialized")
 
-  console.log("[LF] translate-input: tgt=%s text=%s", target, text.substring(0, 200))
+  console.log("[LF] translate-input: tgt=%s skipCache=%s text=%s", target, skipCache, text.substring(0, 200))
 
   let cacheKey = ""
 
   const translated = await translateMarkdown(text, async (texts) => {
     cacheKey = texts.join("\n")
-    const { translations } = await translationManager!.translateBatch(texts, target)
+    const { translations } = await translationManager!.translateBatch(texts, target, skipCache)
     return translations
   })
 
@@ -218,7 +240,10 @@ async function handleInputTranslation(inputText: string): Promise<void> {
       if (translationFailed) {
         alert("翻译失败，请检查翻译引擎设置")
       }
-      const result = await showTranslationConfirmModal(inputText, translated, "auto", settings.siteLanguage)
+      const result = await showTranslationConfirmModal(inputText, translated, "auto", settings.siteLanguage, async (text, lang) => {
+        const r = await translateInputText(text, lang as Language, true)
+        return r.translated
+      })
       if (result === null) {
         console.log("[LF] input-cancelled")
         isTranslatingInput = false

@@ -425,6 +425,28 @@ html[data-mode="dark"] body,
   color: var(--lf-modal-reset-hover-color);
 }
 
+.lf-btn-retranslate {
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--lf-modal-reset-color);
+  background: var(--lf-modal-reset-bg);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s;
+  margin-left: auto;
+}
+
+.lf-btn-retranslate:hover {
+  background: var(--lf-modal-reset-hover-bg);
+  color: var(--lf-modal-reset-hover-color);
+}
+
+.lf-btn-retranslate-loading {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .lf-confirm-text {
   font-size: 14px;
   line-height: 1.6;
