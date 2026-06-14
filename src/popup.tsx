@@ -395,8 +395,18 @@ function IndexPopup() {
                 <button
                   onClick={async () => {
                     if (confirm("确定要清除所有翻译缓存吗？")) {
+                      // Clear popup's own IndexedDB
                       const { clearCache } = await import("./storage/cache")
                       await clearCache()
+                      // Notify content script in the active tab to clear its IndexedDB
+                      try {
+                        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+                        if (tab?.id) {
+                          await chrome.tabs.sendMessage(tab.id, { type: "clear-cache" })
+                        }
+                      } catch (e) {
+                        console.log("[LF popup] No content script responding:", e)
+                      }
                       alert("缓存已清除")
                     }
                     setShowSettingsMenu(false)

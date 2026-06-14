@@ -58,12 +58,12 @@ export class TranslationManager {
 
       const translated = translatedChunks.join("\n\n")
 
-      // 3. Cache the full segment
+      // 3. Cache the full segment (use same source key as lookup for cache hit)
       if (!skipCache) {
         await setCachedTranslation({
           originalText: text,
           translatedText: translated,
-          sourceLanguage: source === "auto" ? detectedSourceLang : source,
+          sourceLanguage: source,
           targetLanguage: target,
           provider: cacheProvider,
         })

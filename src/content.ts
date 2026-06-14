@@ -5,7 +5,7 @@ import { GeminiAdapter } from "./adapters/gemini"
 import { ClaudeAdapter } from "./adapters/claude"
 import { TranslatorManager } from "./providers/manager"
 import { translateMarkdown } from "./utils/markdown-ast"
-import { setCachedTranslation, findOriginalByTranslated } from "./storage/cache"
+import { setCachedTranslation, findOriginalByTranslated, clearCache } from "./storage/cache"
 import { getSettings, storage, type ThemeMode } from "./storage/settings"
 import { createTranslationOverlay, insertTranslationOverlay } from "./utils/overlay"
 import { getLangLabel } from "./utils/lang"
@@ -731,6 +731,20 @@ async function init(): Promise<void> {
   onUrlChange(() => {
     console.log("[AI Chat Translator] SPA navigation detected, re-hooking...")
     setTimeout(startHooks, 1500)
+  })
+
+  // Listen for clear-cache message from popup
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message.type === "clear-cache") {
+      clearCache().then(() => {
+        console.log("[AI Chat Translator] Cache cleared via popup")
+        sendResponse({ success: true })
+      }).catch((err) => {
+        console.error("[AI Chat Translator] Failed to clear cache:", err)
+        sendResponse({ success: false, error: String(err) })
+      })
+      return true // keep message channel open for async response
+    }
   })
 }
 
