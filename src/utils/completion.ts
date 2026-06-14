@@ -100,15 +100,18 @@ export class ChatGPTCompletionDetector implements CompletionDetector {
 
       const schedule = () => {
         clear()
-        debounceTimer = setTimeout(() => resolve(), 800)
+        debounceTimer = setTimeout(() => {
+          console.log("[AI Chat Translator] ChatGPTCompletionDetector: content stable")
+          resolve()
+        }, 800)
       }
 
       const poll = () => {
         const now = Date.now()
         if (!startTime) startTime = now
 
-        if (now - startTime > 45000) { clear(); resolve(); return }
-        if (!element.isConnected) { clear(); resolve(); return }
+        if (now - startTime > 45000) { clear(); console.log("[AI Chat Translator] ChatGPTCompletionDetector: total timeout"); resolve(); return }
+        if (!element.isConnected) { clear(); console.log("[AI Chat Translator] ChatGPTCompletionDetector: element detached"); resolve(); return }
 
         const content = getContent()
 
@@ -120,6 +123,7 @@ export class ChatGPTCompletionDetector implements CompletionDetector {
             requestAnimationFrame(poll)
             return
           }
+          console.log("[AI Chat Translator] ChatGPTCompletionDetector: stop button gone, scheduling debounce")
           schedule()
         }
 
