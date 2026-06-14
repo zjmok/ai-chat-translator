@@ -413,3 +413,27 @@
   pointer-events: none;
   user-select: none;
 }
+
+/* Send button loading state */
+.lf-send-loading {
+  position: relative;
+  pointer-events: none;
+}
+
+.lf-send-loading::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 2px solid #ccc;
+  border-top-color: #666;
+  border-radius: 50%;
+  animation: lf-spin 0.6s linear infinite;
+}
+
+@keyframes lf-spin {
+  to { transform: rotate(360deg); }
+}

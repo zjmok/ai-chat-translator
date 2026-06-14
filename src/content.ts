@@ -18,6 +18,24 @@ let isTranslatingInput = false
 let isSendingByExtension = false
 let lastUserOriginalText: string = ""
 
+function setSendButtonLoading(loading: boolean): void {
+  const sendButton = document.querySelector('[data-testid="send-button"]') ??
+    document.querySelector('button[aria-label="Send prompt"]')
+  if (!sendButton) return
+
+  if (loading) {
+    sendButton.setAttribute("data-lf-loading", "true")
+    sendButton.setAttribute("aria-disabled", "true")
+    ;(sendButton as HTMLButtonElement).disabled = true
+    sendButton.classList.add("lf-send-loading")
+  } else {
+    sendButton.removeAttribute("data-lf-loading")
+    sendButton.removeAttribute("aria-disabled")
+    ;(sendButton as HTMLButtonElement).disabled = false
+    sendButton.classList.remove("lf-send-loading")
+  }
+}
+
 /**
  * Create and show a confirmation modal for semi-auto mode
  * Returns the edited text if confirmed, or null if cancelled
@@ -148,6 +166,7 @@ async function handleInputTranslation(inputText: string): Promise<void> {
   console.log("[AI Chat Translator] Translating:", { native: settings.nativeLanguage, site: settings.siteLanguage, mode: settings.translationMode, text: inputText.substring(0, 50) })
 
   isTranslatingInput = true
+  setSendButtonLoading(true)
   try {
     // Save original text before translation
     lastUserOriginalText = inputText
@@ -179,6 +198,7 @@ async function handleInputTranslation(inputText: string): Promise<void> {
       if (result === null) {
         // User cancelled
         isTranslatingInput = false
+        setSendButtonLoading(false)
         return
       }
       // Use edited or original translated text
@@ -199,6 +219,7 @@ async function handleInputTranslation(inputText: string): Promise<void> {
     isSendingByExtension = false
   } finally {
     isTranslatingInput = false
+    setSendButtonLoading(false)
   }
 }
 
