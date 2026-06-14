@@ -120,10 +120,14 @@ async function translateText(text: string, source: Language, target: Language): 
 
   const { protectedText, segments } = protectText(text)
 
-  const cached = await getCachedTranslation(protectedText, source, target, translator.getAvailableProviders()[0])
+  const cacheProvider = translator.getAvailableProviders()[0]
+  const cached = await getCachedTranslation(protectedText, source, target, cacheProvider)
   if (cached) {
+    console.log("[AI Chat Translator] Cache hit:", { source, target, textLen: text.length })
     return restoreText(cached.translatedText, segments)
   }
+
+  console.log("[AI Chat Translator] Cache miss, translating...", { chunks: chunkText(protectedText).length })
 
   const chunks = chunkText(protectedText)
   const translatedChunks: string[] = []
@@ -135,16 +139,20 @@ async function translateText(text: string, source: Language, target: Language): 
       targetLanguage: target,
     })
 
+    console.log("[AI Chat Translator] Chunk translated:", { provider: result.provider, from: result.sourceLanguage, to: result.targetLanguage, len: result.translatedText.length })
+
     await setCachedTranslation({
       originalText: chunk,
       translatedText: result.translatedText,
-      sourceLanguage: result.sourceLanguage,
-      targetLanguage: result.targetLanguage,
-      provider: result.provider,
+      sourceLanguage: source,
+      targetLanguage: target,
+      provider: cacheProvider,
     })
 
     translatedChunks.push(result.translatedText)
   }
+
+  console.log("[AI Chat Translator] Translation complete:", { chunks: chunks.length, totalLen: translatedChunks.reduce((a, c) => a + c.length, 0) })
 
   const translatedProtected = translatedChunks.join("\n\n")
   return restoreText(translatedProtected, segments)
@@ -283,6 +291,8 @@ async function handleOutputTranslation(element: Element, retry = false): Promise
       sourceLanguage: "auto",
       targetLanguage: settings.nativeLanguage,
     })
+
+    console.log("[AI Chat Translator] Output translated:", { provider: result.provider, from: result.sourceLanguage, to: result.targetLanguage, sourceDetected: result.sourceLanguage })
 
     const detectedLang = normalizeLanguage(result.sourceLanguage)
     if (detectedLang === settings.nativeLanguage) {

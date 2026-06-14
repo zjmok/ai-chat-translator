@@ -34,13 +34,20 @@ export class TranslatorManager {
       if (!provider.isSupported(req.sourceLanguage, req.targetLanguage)) continue
 
       try {
-        return await provider.translate(req)
+        const result = await provider.translate(req)
+        console.log(`[AI Chat Translator] Provider "${name}" succeeded`)
+        return result
       } catch (error) {
-        errors.push(error instanceof Error ? error : new Error(String(error)))
+        const err = error instanceof Error ? error : new Error(String(error))
+        errors.push(err)
+        console.warn(`[AI Chat Translator] Provider "${name}" failed:`, err.message)
         if (!this.config.fallbackEnabled) {
           throw errors[0]
         }
-        // Try next provider
+        const next = providerNames[providerNames.indexOf(name) + 1]
+        if (next) {
+          console.warn(`[AI Chat Translator] Falling back to "${next}"`)
+        }
       }
     }
 
