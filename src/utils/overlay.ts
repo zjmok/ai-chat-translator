@@ -104,16 +104,20 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   } else {
     translatedPre.style.display = "none"
 
+    const label = document.createElement("span")
+    label.className = "lf-mode-label"
+    label.textContent = "Markdown: "
+
     const btnGroup = document.createElement("div")
     btnGroup.className = "lf-btn-group"
 
     const preBtn = document.createElement("button")
     preBtn.className = "lf-mode-btn lf-mode-pre"
-    preBtn.textContent = "纯文本"
+    preBtn.textContent = "文本"
 
     const mdBtn = document.createElement("button")
     mdBtn.className = "lf-mode-btn lf-mode-md"
-    mdBtn.textContent = "Markdown"
+    mdBtn.textContent = "渲染"
     mdBtn.classList.add("lf-mode-active")
 
     preBtn.addEventListener("click", () => {
@@ -133,7 +137,11 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     btnGroup.appendChild(preBtn)
     btnGroup.appendChild(mdBtn)
 
-    container.appendChild(btnGroup)
+    const modeRow = document.createElement("div")
+    modeRow.className = "lf-mode-row"
+    modeRow.appendChild(label)
+    modeRow.appendChild(btnGroup)
+    container.appendChild(modeRow)
     container.appendChild(translatedDiv)
     container.appendChild(translatedPre)
   }
