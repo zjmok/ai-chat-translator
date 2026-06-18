@@ -211,7 +211,7 @@
 }
 
 .lf-pg-result:empty::before {
-  content: "Translation result...";
+  content: attr(data-placeholder);
   color: var(--lf-modal-label-color, #888);
 }
 

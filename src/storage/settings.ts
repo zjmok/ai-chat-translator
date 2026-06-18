@@ -1,5 +1,7 @@
 import { Storage } from "@plasmohq/storage"
 import type { Language } from "../providers/types"
+import type { UILanguage } from "../i18n"
+import { getDefaultUILanguage } from "../i18n"
 
 function getDefaultNativeLanguage(): Language {
   const lang = navigator.language || "zh"
@@ -39,6 +41,7 @@ export interface AppSettings {
   takeOverSiteTheme: boolean
   playgroundEnabled: boolean
   playgroundExcludedSites: string[]
+  uiLanguage: UILanguage
 }
 
 const SETTINGS_KEY = "app-settings"
@@ -60,6 +63,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   takeOverSiteTheme: true,
   playgroundEnabled: false,
   playgroundExcludedSites: [],
+  uiLanguage: getDefaultUILanguage(),
 }
 
 const DEFAULT_AI_SETTINGS: AIProviderSettings = {

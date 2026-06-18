@@ -3,6 +3,7 @@ import type { TranslationManager } from "../translation/manager"
 import { getLangLabel } from "../utils/lang"
 import { getSettings, storage, type ThemeMode } from "../storage/settings"
 import { translateMarkdown } from "../utils/markdown-ast"
+import { t, type UILanguage } from "../i18n"
 import "./playground.css"
 
 const SUPPORTED_LANGUAGES: Language[] = ["auto", "zh", "zh-hant", "yue", "en", "ja", "ko", "de", "fr", "es", "ru", "pt"]
@@ -60,6 +61,7 @@ export class Playground {
   private floatingBtn: HTMLElement | null = null
   private panel: HTMLElement | null = null
   private translationManager: TranslationManager | null = null
+  private uiLanguage: UILanguage = "en"
 
   // Drag state
   private dragOffset = { x: 0, y: 0 }
@@ -114,6 +116,7 @@ export class Playground {
     const settings = await getSettings()
     this.state.sourceLang = "auto"
     this.state.targetLang = settings.siteLanguage
+    this.uiLanguage = settings.uiLanguage
 
     if (!settings.playgroundEnabled) {
       // Still watch for setting changes so we can show/hide dynamically
@@ -209,7 +212,7 @@ export class Playground {
     this.floatingBtn = document.createElement("div")
     this.floatingBtn.className = "lf-pg-fab"
     this.floatingBtn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`
-    this.floatingBtn.title = "Translation Playground"
+    this.floatingBtn.title = t("playground.title", this.uiLanguage)
 
     // Position: bottom-right, 24px from edges
     this.floatingBtn.style.right = "24px"
@@ -293,22 +296,22 @@ export class Playground {
 
     this.panel.innerHTML = `
       <div class="lf-pg-header">
-        <span class="lf-pg-title">Translation Playground</span>
-        <button class="lf-pg-close" title="Close">✕</button>
+        <span class="lf-pg-title">${t("playground.title", this.uiLanguage)}</span>
+        <button class="lf-pg-close" title="${t("playground.close", this.uiLanguage)}">✕</button>
       </div>
       <div class="lf-pg-body">
         <div class="lf-pg-section">
-          <textarea class="lf-pg-textarea lf-pg-source" placeholder="Enter text to translate..."></textarea>
+          <textarea class="lf-pg-textarea lf-pg-source" placeholder="${t("playground.placeholder", this.uiLanguage)}"></textarea>
         </div>
-        <button class="lf-pg-translate-btn">Translate</button>
+        <button class="lf-pg-translate-btn">${t("playground.translate", this.uiLanguage)}</button>
         <div class="lf-pg-section lf-pg-result-section">
-          <div class="lf-pg-result lf-pg-result-text"></div>
+          <div class="lf-pg-result lf-pg-result-text" data-placeholder="${t("playground.resultPlaceholder", this.uiLanguage)}"></div>
         </div>
         <div class="lf-pg-actions">
           <select class="lf-pg-lang-select lf-pg-target-lang"></select>
           <div class="lf-pg-actions-right">
-            <button class="lf-pg-action-btn lf-pg-copy-btn" title="Copy translation">Copy</button>
-            <button class="lf-pg-action-btn lf-pg-clear-btn" title="Clear all">Clear</button>
+            <button class="lf-pg-action-btn lf-pg-copy-btn" title="${t("playground.copyTitle", this.uiLanguage)}">${t("playground.copy", this.uiLanguage)}</button>
+            <button class="lf-pg-action-btn lf-pg-clear-btn" title="${t("playground.clearTitle", this.uiLanguage)}">${t("playground.clear", this.uiLanguage)}</button>
           </div>
         </div>
       </div>
@@ -356,7 +359,7 @@ export class Playground {
     if (!text) return
 
     if (!this.translationManager) {
-      this.state.translatedText = "Error: Translation engine not initialized"
+      this.state.translatedText = t("playground.errorNotInit", this.uiLanguage)
       this.updateResult()
       return
     }
@@ -375,7 +378,7 @@ export class Playground {
       this.updateResult()
     } catch (err) {
       console.log("[LF] playground-translate-error: %s", err)
-      this.state.translatedText = `Translation failed: ${err}`
+      this.state.translatedText = `${t("playground.errorFailed", this.uiLanguage)}${err}`
       this.updateResult()
     } finally {
       this.state.translating = false
@@ -393,7 +396,7 @@ export class Playground {
     if (!this.panel) return
     const btn = this.panel.querySelector(".lf-pg-translate-btn") as HTMLButtonElement
     btn.disabled = this.state.translating
-    btn.textContent = this.state.translating ? "Translating..." : "Translate"
+    btn.textContent = this.state.translating ? t("playground.translating", this.uiLanguage) : t("playground.translate", this.uiLanguage)
     btn.classList.toggle("lf-pg-translate-btn-loading", this.state.translating)
   }
 
@@ -403,7 +406,7 @@ export class Playground {
       await navigator.clipboard.writeText(this.state.translatedText)
       const btn = this.panel!.querySelector(".lf-pg-copy-btn") as HTMLButtonElement
       const original = btn.textContent
-      btn.textContent = "Copied!"
+      btn.textContent = t("playground.copied", this.uiLanguage)
       setTimeout(() => { btn.textContent = original }, 1500)
     } catch {
       console.log("[LF] playground-copy-failed")

@@ -3,26 +3,27 @@ import type { AppSettings, TranslationMode, ThemeMode, AIProviderSettings, Unive
 import { getSettings, saveSettings, getAIProviderSettings, saveAIProviderSettings, getUniversalHTTPSettings, saveUniversalHTTPSettings, DEFAULT_AI_PROMPT_TEMPLATE, DEFAULT_UNIVERSAL_HTTP_SETTINGS } from "./storage/settings"
 import type { Language } from "./providers/types"
 import { fetchOpenAIApiModels, testOpenAIApiConnection } from "./providers/openai-api"
+import { t, UI_LANGUAGES, type UILanguage } from "./i18n"
 
 const LANGUAGES: { value: Language; label: string }[] = [
-  { value: "auto", label: "自动检测" },
-  { value: "zh", label: "简体中文" },
-  { value: "zh-hant", label: "繁體中文" },
-  { value: "yue", label: "粤语 (HK)" },
-  { value: "en", label: "English" },
-  { value: "ja", label: "日本語" },
-  { value: "ko", label: "한국어" },
-  { value: "de", label: "Deutsch" },
-  { value: "fr", label: "Français" },
-  { value: "es", label: "Español" },
-  { value: "ru", label: "Русский" },
-  { value: "pt", label: "Português" },
+  { value: "auto", label: "auto" },
+  { value: "en", label: "en" },
+  { value: "zh", label: "zh" },
+  { value: "zh-hant", label: "zh-hant" },
+  { value: "yue", label: "yue" },
+  { value: "ja", label: "ja" },
+  { value: "ko", label: "ko" },
+  { value: "de", label: "de" },
+  { value: "fr", label: "fr" },
+  { value: "es", label: "es" },
+  { value: "ru", label: "ru" },
+  { value: "pt", label: "pt" },
 ]
 
 const TRANSLATION_MODES: { value: TranslationMode; label: string }[] = [
-  { value: "auto", label: "自动模式" },
-  { value: "semi-auto", label: "半自动模式" },
-  { value: "off", label: "关闭" },
+  { value: "auto", label: "auto" },
+  { value: "semi-auto", label: "semiAuto" },
+  { value: "off", label: "off" },
 ]
 
 const PROVIDERS = [
@@ -33,12 +34,12 @@ const PROVIDERS = [
 ]
 
 const THEMES = [
-  { value: "system", label: "跟随系统" },
-  { value: "light", label: "浅色模式" },
-  { value: "dark", label: "深色模式" },
+  { value: "system", label: "system" },
+  { value: "light", label: "light" },
+  { value: "dark", label: "dark" },
 ]
 
-function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: ThemeMode }) {
+function AISettingsModal({ onClose, theme, uiLanguage }: { onClose: () => void; theme: ThemeMode; uiLanguage: UILanguage }) {
   const [settings, setSettings] = useState<AIProviderSettings>({ baseUrl: "", apiKey: "", model: "", promptTemplate: DEFAULT_AI_PROMPT_TEMPLATE })
   const [models, setModels] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
@@ -77,7 +78,7 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
     setTestResult(null)
     try {
       const result = await testOpenAIApiConnection()
-      setTestResult({ ok: true, msg: `连接成功: ${result}` })
+      setTestResult({ ok: true, msg: `${t("ai.connectionSuccess", uiLanguage)}${result}` })
     } catch (e: any) {
       setTestResult({ ok: false, msg: e.message })
     } finally {
@@ -128,13 +129,13 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
         display: "flex", flexDirection: "column",
       }}>
         <div style={{ padding: "12px 16px", borderBottom: `1px solid ${borderColor}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
-          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>OpenAI API 设置</span>
+          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>{t("ai.title", uiLanguage)}</span>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
         </div>
 
         <div style={{ padding: "12px 16px", overflowY: "auto", flex: 1 }}>
           <div style={{ marginBottom: 8 }}>
-            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>Base URL</label>
+            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>{t("ai.baseUrl", uiLanguage)}</label>
             <input
               value={settings.baseUrl}
               onChange={(e) => update({ baseUrl: e.target.value })}
@@ -144,7 +145,7 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
           </div>
 
           <div style={{ marginBottom: 8 }}>
-            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>API Key</label>
+            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>{t("ai.apiKey", uiLanguage)}</label>
             <input
               type="password"
               value={settings.apiKey}
@@ -156,12 +157,12 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
 
           <div style={{ marginBottom: 8 }}>
             <div style={{ display: "flex", gap: 8, marginBottom: 4 }}>
-              <label style={{ fontSize: 12, color: labelColor, lineHeight: "28px" }}>Model</label>
+              <label style={{ fontSize: 12, color: labelColor, lineHeight: "28px" }}>{t("ai.model", uiLanguage)}</label>
               <button onClick={handleFetchModels} disabled={loading} style={{ ...btnStyle, marginLeft: "auto" }}>
-                {loading ? "加载中..." : "拉取模型"}
+                {loading ? t("ai.loading", uiLanguage) : t("ai.fetchModels", uiLanguage)}
               </button>
               <button onClick={() => { setCustomModel(!customModel); setShowDropdown(false) }} style={btnStyle}>
-                {customModel ? "下拉选择" : "手动输入"}
+                {customModel ? t("ai.dropdown", uiLanguage) : t("ai.manualInput", uiLanguage)}
               </button>
             </div>
 
@@ -169,7 +170,7 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
               <input
                 value={settings.model}
                 onChange={(e) => update({ model: e.target.value })}
-                placeholder="输入模型 ID"
+                placeholder={t("ai.manualInput", uiLanguage)}
                 style={inputStyle}
               />
             ) : (
@@ -179,7 +180,7 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
                   onChange={(e) => update({ model: e.target.value })}
                   style={{ ...inputStyle, appearance: "auto" }}
                 >
-                  <option value="">-- 选择模型 --</option>
+                  <option value="">{t("ai.selectModel", uiLanguage)}</option>
                   {(models.length > 0 ? models : (settings.model ? [settings.model] : [])).map((m) => (
                     <option key={m} value={m}>{m}</option>
                   ))}
@@ -190,16 +191,16 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
 
           <div style={{ marginBottom: 8 }}>
             <button onClick={() => setShowAdvanced(!showAdvanced)} style={{ ...btnStyle, marginBottom: 4 }}>
-              {showAdvanced ? "收起高级设置" : "展开高级设置"}
+              {showAdvanced ? t("ai.collapse", uiLanguage) : t("ai.advanced", uiLanguage)}
             </button>
           </div>
 
           {showAdvanced && (
             <div style={{ marginBottom: 8 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                <label style={{ fontSize: 12, color: labelColor }}>提示词模板</label>
+                <label style={{ fontSize: 12, color: labelColor }}>{t("ai.promptTemplate", uiLanguage)}</label>
                 <button onClick={() => update({ promptTemplate: DEFAULT_AI_PROMPT_TEMPLATE })} style={{ ...btnStyle, fontSize: 11, padding: "2px 8px" }}>
-                  重置
+                  {t("ai.reset", uiLanguage)}
                 </button>
               </div>
               <textarea
@@ -208,14 +209,14 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
                 style={{ ...inputStyle, minHeight: 80, resize: "vertical", fontFamily: "monospace", fontSize: 12 }}
               />
                   <div style={{ fontSize: 11, color: mutedColor, marginTop: 4, lineHeight: 1.5 }}>
-                  可用变量: {"{{text}}"} 原文, {"{{targetLang}}"} 目标语言
+                  {t("ai.availableVars", uiLanguage)}
                   </div>
             </div>
           )}
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <button onClick={handleTest} disabled={testing} style={{ ...btnStyle, background: "#4a9eff", color: "#fff", border: "1px solid #4a9eff" }}>
-              {testing ? "测试中..." : "测试连接"}
+              {testing ? t("ai.testing", uiLanguage) : t("ai.testConnection", uiLanguage)}
             </button>
             {testResult && (
               <span style={{
@@ -232,7 +233,7 @@ function AISettingsModal({ onClose, theme }: { onClose: () => void; theme: Theme
   )
 }
 
-function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; theme: ThemeMode }) {
+function UniversalHTTPSettingsModal({ onClose, theme, uiLanguage }: { onClose: () => void; theme: ThemeMode; uiLanguage: UILanguage }) {
   const [settings, setSettings] = useState<UniversalHTTPSettings>({
     url: "", method: "POST",
     headers: '{\n  "Content-Type": "application/json"\n}',
@@ -259,7 +260,7 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
     try {
       const { testUniversalHTTPConnection } = await import("./providers/universal-http")
       const result = await testUniversalHTTPConnection()
-      setTestResult({ ok: true, msg: `成功: ${result}` })
+      setTestResult({ ok: true, msg: `${t("ai.connectionSuccess", uiLanguage)}${result}` })
     } catch (e: any) {
       setTestResult({ ok: false, msg: e.message })
     } finally {
@@ -305,7 +306,7 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
         display: "flex", flexDirection: "column",
       }}>
         <div style={{ padding: "12px 16px", borderBottom: `1px solid ${borderColor}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
-          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>自定义 HTTP 设置</span>
+          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>{t("universal.title", uiLanguage)}</span>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
         </div>
 
@@ -315,17 +316,25 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
             borderRadius: 6, padding: "8px 10px", marginBottom: 12, fontSize: 12, color: isDark ? "#f0d94e" : "#8a6d00",
             lineHeight: 1.5,
           }}>
-            不知道如何填写? 把
-            <a
-              href="https://github.com/zjmok/ai-chat-translator/blob/main/skills/translation-engine-config/SKILL.md"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ color: isDark ? "#ffd700" : "#c49b00", fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}
-            > skill </a>
-            丢给 AI, 然后再把翻译 API 文档、接口说明、curl 示例、请求/响应 JSON 示例、其它代码示例中的任意一种丢给 AI
+            {(() => {
+              const hintText = t("universal.hint", uiLanguage)
+              const parts = hintText.split("{{skill}}")
+              return (
+                <>
+                  {parts[0]}
+                  <a
+                    href="https://github.com/zjmok/ai-chat-translator/blob/main/skills/translation-engine-config/SKILL.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: isDark ? "#ffd700" : "#c49b00", fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}
+                  > skill </a>
+                  {parts[1]}
+                </>
+              )
+            })()}
           </div>
           <div style={{ marginBottom: 8 }}>
-            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>API URL</label>
+            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>{t("universal.url", uiLanguage)}</label>
             <input
               value={settings.url}
               onChange={(e) => update({ url: e.target.value })}
@@ -336,7 +345,7 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
 
           <>
               <div style={{ marginBottom: 8 }}>
-                <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>HTTP Method</label>
+                <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>{t("universal.method", uiLanguage)}</label>
                 <select
                   value={settings.method}
                   onChange={(e) => update({ method: e.target.value })}
@@ -350,9 +359,9 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
 
               <div style={{ marginBottom: 8 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                  <label style={{ fontSize: 12, color: labelColor }}>Headers (JSON)</label>
+                  <label style={{ fontSize: 12, color: labelColor }}>{t("universal.headers", uiLanguage)}</label>
                   <button onClick={() => update({ headers: DEFAULT_UNIVERSAL_HTTP_SETTINGS.headers })} style={{ ...btnStyle, fontSize: 11, padding: "2px 8px" }}>
-                    重置
+                    {t("ai.reset", uiLanguage)}
                   </button>
                 </div>
                 <textarea
@@ -364,9 +373,9 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
 
               <div style={{ marginBottom: 8 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                  <label style={{ fontSize: 12, color: labelColor }}>Body Template (JSON)</label>
+                  <label style={{ fontSize: 12, color: labelColor }}>{t("universal.bodyTemplate", uiLanguage)}</label>
                   <button onClick={() => update({ bodyTemplate: DEFAULT_UNIVERSAL_HTTP_SETTINGS.bodyTemplate })} style={{ ...btnStyle, fontSize: 11, padding: "2px 8px" }}>
-                    重置
+                    {t("ai.reset", uiLanguage)}
                   </button>
                 </div>
                 <textarea
@@ -375,7 +384,7 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
                   style={{ ...textareaStyle, minHeight: 80 }}
                 />
                  <div style={{ fontSize: 11, color: mutedColor, marginTop: 2 }}>
-                  可用变量: {"{{text}}"} 原文, {"{{targetLang}}"} 目标语言
+                  {t("universal.availableVars", uiLanguage)}
                 </div>
               </div>
 
@@ -390,7 +399,7 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
                       fontSize: 9, lineHeight: "10px", cursor: "pointer", color: mutedColor,
                       fontWeight: 600,
                     }}
-                    title="查看响应示例"
+                    title={t("universal.showExample", uiLanguage)}
                   >?</span>
                 </label>
                 <input
@@ -400,14 +409,14 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
                   style={inputStyle}
                 />
                 <div style={{ fontSize: 11, color: mutedColor, marginTop: 2 }}>
-                  JSON 响应中翻译结果的路径，如: translation / choices[0].message.content / data[0].translatedText
+                  {t("universal.responsePathHelp", uiLanguage)}
                 </div>
               </div>
             </>
 
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
             <button onClick={handleTest} disabled={testing} style={{ ...btnStyle, background: "#4a9eff", color: "#fff", border: "1px solid #4a9eff" }}>
-              {testing ? "测试中..." : "测试连接"}
+              {testing ? t("ai.testing", uiLanguage) : t("ai.testConnection", uiLanguage)}
             </button>
             {testResult && (
               <span style={{
@@ -431,14 +440,14 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
                 boxShadow: "0 20px 60px rgba(0,0,0,0.3)", fontFamily: "monospace", fontSize: 12, padding: 20, color: textColor,
               }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-                  <span style={{ fontSize: 15, fontWeight: 600 }}>Response Path 示例</span>
+                  <span style={{ fontSize: 15, fontWeight: 600 }}>{t("universal.exampleTitle", uiLanguage)}</span>
                   <button onClick={() => setShowResponseHelp(false)} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
                 </div>
 
                 <div style={{ marginBottom: 16 }}>
                   <div style={{ fontWeight: 600, marginBottom: 6, color: "#4a9eff" }}>阿里云 (DashScope Qwen-MT)</div>
                   <div style={{ background: inputBg, borderRadius: 6, padding: 10, marginBottom: 6 }}>
-                    <div style={{ color: mutedColor, marginBottom: 4 }}>响应结构:</div>
+                    <div style={{ color: mutedColor, marginBottom: 4 }}>{t("universal.responseStructure", uiLanguage)}</div>
                     {`{
   "output": {
     "choices": [
@@ -448,7 +457,7 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
 }`}
                   </div>
                   <div style={{ display: "flex", gap: 4 }}>
-                    <span style={{ color: mutedColor }}>Response Path:</span>
+                    <span style={{ color: mutedColor }}>{t("universal.responsePathLabel", uiLanguage)}</span>
                     <span style={{ color: "#22c55e", fontWeight: 600 }}>output.choices[0].message.content</span>
                   </div>
                 </div>
@@ -456,13 +465,13 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
                 <div style={{ marginBottom: 8 }}>
                   <div style={{ fontWeight: 600, marginBottom: 6, color: "#4a9eff" }}>Edge (微软翻译)</div>
                   <div style={{ background: inputBg, borderRadius: 6, padding: 10, marginBottom: 6 }}>
-                    <div style={{ color: mutedColor, marginBottom: 4 }}>响应结构:</div>
+                    <div style={{ color: mutedColor, marginBottom: 4 }}>{t("universal.responseStructure", uiLanguage)}</div>
                     {`[
   { "translations": [{ "text": "Hello" }] }
 ]`}
                   </div>
                   <div style={{ display: "flex", gap: 4 }}>
-                    <span style={{ color: mutedColor }}>Response Path:</span>
+                    <span style={{ color: mutedColor }}>{t("universal.responsePathLabel", uiLanguage)}</span>
                     <span style={{ color: "#22c55e", fontWeight: 600 }}>[0].translations[0].text</span>
                   </div>
                 </div>
@@ -475,7 +484,7 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
   )
 }
 
-function PlaygroundExcludedSitesModal({ onClose, theme }: { onClose: () => void; theme: ThemeMode }) {
+function PlaygroundExcludedSitesModal({ onClose, theme, uiLanguage }: { onClose: () => void; theme: ThemeMode; uiLanguage: UILanguage }) {
   const [sites, setSites] = useState<string[]>([])
   const [inputValue, setInputValue] = useState("")
   const [currentTabPattern, setCurrentTabPattern] = useState<string | null>(null)
@@ -533,7 +542,7 @@ function PlaygroundExcludedSitesModal({ onClose, theme }: { onClose: () => void;
     const val = (value ?? inputValue).trim().toLowerCase()
     if (!val) return
     if (sites.includes(val)) {
-      showHint(`"${val}" 已在排除列表中`)
+      showHint(`"${val}" ${t("playgroundExclude.duplicate", uiLanguage)}`)
       return
     }
     const updated = [...sites, val]
@@ -571,7 +580,7 @@ function PlaygroundExcludedSitesModal({ onClose, theme }: { onClose: () => void;
         display: "flex", flexDirection: "column",
       }}>
         <div style={{ padding: "12px 16px", borderBottom: `1px solid ${borderColor}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
-          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>Playground 排除网站</span>
+          <span style={{ fontSize: 15, fontWeight: 600, color: textColor }}>{t("playgroundExclude.title", uiLanguage)}</span>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: mutedColor }}>&times;</button>
         </div>
         <div style={{ padding: "12px 16px", overflowY: "auto", flex: 1 }}>
@@ -583,7 +592,7 @@ function PlaygroundExcludedSitesModal({ onClose, theme }: { onClose: () => void;
           )}
           {sites.length > 0 && (
             <div style={{ marginBottom: 12 }}>
-              <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 6 }}>已排除网站</label>
+              <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 6 }}>{t("playgroundExclude.added", uiLanguage)}</label>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 {sites.map((site) => (
                   <span key={site} style={{
@@ -601,7 +610,7 @@ function PlaygroundExcludedSitesModal({ onClose, theme }: { onClose: () => void;
             </div>
           )}
           <div style={{ marginBottom: 10 }}>
-            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>添加排除网站</label>
+            <label style={{ display: "block", fontSize: 12, color: labelColor, marginBottom: 4 }}>{t("playgroundExclude.add", uiLanguage)}</label>
             <div style={{ display: "flex", gap: 6 }}>
               <input
                 value={inputValue}
@@ -617,7 +626,7 @@ function PlaygroundExcludedSitesModal({ onClose, theme }: { onClose: () => void;
               <button onClick={() => addSite()} style={{
                 padding: "6px 12px", borderRadius: 4, border: `1px solid ${borderColor}`,
                 background: "#4a9eff", color: "#fff", fontSize: 12, cursor: "pointer",
-              }}>添加</button>
+              }}>{t("playgroundExclude.addBtn", uiLanguage)}</button>
             </div>
           </div>
           {currentTabPattern && (
@@ -627,13 +636,13 @@ function PlaygroundExcludedSitesModal({ onClose, theme }: { onClose: () => void;
                 width: "100%", textAlign: "center" as const,
                 background: isDark ? "#2a2a2a" : "#f8f8f8",
               }}>
-                添加当前网站: {currentTabPattern}
+                {t("playgroundExclude.addCurrent", uiLanguage)}{currentTabPattern}
               </button>
             </div>
           )}
           <div style={{ fontSize: 11, color: mutedColor, marginTop: 4, lineHeight: 1.6 }}>
-            支持 * 通配符，如 *.example.com 或 example.com/*<br />
-            内置忽略：chrome: / edge: / about: / chrome-extension:
+            {t("playgroundExclude.hint", uiLanguage)}<br />
+            {t("playgroundExclude.builtin", uiLanguage)}
           </div>
         </div>
       </div>
@@ -648,10 +657,12 @@ function IndexPopup() {
   const [showPlaygroundExcludedSites, setShowPlaygroundExcludedSites] = useState(false)
   const [showThemeMenu, setShowThemeMenu] = useState(false)
   const [showSettingsMenu, setShowSettingsMenu] = useState(false)
+  const [showLangMenu, setShowLangMenu] = useState(false)
   const [aiConfigured, setAiConfigured] = useState(false)
   const [universalHttpConfigured, setUniversalHttpConfigured] = useState(false)
   const themeMenuRef = useRef<HTMLDivElement>(null)
   const settingsMenuRef = useRef<HTMLDivElement>(null)
+  const langMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     getSettings().then(setSettings)
@@ -674,6 +685,9 @@ function IndexPopup() {
       }
       if (settingsMenuRef.current && !settingsMenuRef.current.contains(e.target as Node)) {
         setShowSettingsMenu(false)
+      }
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setShowLangMenu(false)
       }
     }
     document.addEventListener("mousedown", handleClickOutside)
@@ -724,13 +738,14 @@ function IndexPopup() {
   return (
     <div style={{ width: 360, padding: 16, fontFamily: "system-ui, sans-serif", background: getThemeBg(), color: getThemeText() }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 18 }}>AI Chat Translator</h2>
+        <h2 style={{ margin: 0, fontSize: 18 }}>{t("app.title", settings.uiLanguage)}</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-          {/* Theme Menu */}
-          <div ref={themeMenuRef} style={{ position: "relative" }}>
+          {/* Language Menu */}
+          <div ref={langMenuRef} style={{ position: "relative" }}>
             <button
               onClick={() => {
-                setShowThemeMenu(!showThemeMenu)
+                setShowLangMenu(!showLangMenu)
+                setShowThemeMenu(false)
                 setShowSettingsMenu(false)
               }}
               style={{
@@ -742,7 +757,71 @@ function IndexPopup() {
                 borderRadius: 4,
                 color: getThemeText(),
               }}
-              title="切换主题"
+              title="Language"
+            >
+              🌐
+            </button>
+            {showLangMenu && (
+              <div style={{
+                position: "absolute",
+                right: 0,
+                top: "100%",
+                background: getThemeBg(),
+                border: `1px solid ${getThemeBorder()}`,
+                borderRadius: 6,
+                padding: "4px 0",
+                zIndex: 1001,
+                minWidth: 140,
+                boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+                maxHeight: 300,
+                overflowY: "auto",
+              }}>
+                {UI_LANGUAGES.map((l) => (
+                  <button
+                    key={l.value}
+                    onClick={() => {
+                      update({ uiLanguage: l.value })
+                      setShowLangMenu(false)
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      width: "100%",
+                      padding: "8px 12px",
+                      border: "none",
+                      background: settings.uiLanguage === l.value ? (getThemeBorder()) : "none",
+                      color: getThemeText(),
+                      cursor: "pointer",
+                      fontSize: 13,
+                      textAlign: "left",
+                    }}
+                  >
+                    <span>{l.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Theme Menu */}
+          <div ref={themeMenuRef} style={{ position: "relative" }}>
+            <button
+              onClick={() => {
+                setShowThemeMenu(!showThemeMenu)
+                setShowSettingsMenu(false)
+                setShowLangMenu(false)
+              }}
+              style={{
+                background: "none",
+                border: "none",
+                fontSize: 18,
+                cursor: "pointer",
+                padding: "4px 8px",
+                borderRadius: 4,
+                color: getThemeText(),
+              }}
+              title="Theme"
             >
               {getThemeIcon(settings.theme)}
             </button>
@@ -759,11 +838,11 @@ function IndexPopup() {
                 minWidth: 120,
                 boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
               }}>
-                {THEMES.map((t) => (
+                {THEMES.map((th) => (
                   <button
-                    key={t.value}
+                    key={th.value}
                     onClick={() => {
-                      update({ theme: t.value as ThemeMode })
+                      update({ theme: th.value as ThemeMode })
                       setShowThemeMenu(false)
                     }}
                     style={{
@@ -773,15 +852,15 @@ function IndexPopup() {
                       width: "100%",
                       padding: "8px 12px",
                       border: "none",
-                      background: settings.theme === t.value ? (getThemeBorder()) : "none",
+                      background: settings.theme === th.value ? (getThemeBorder()) : "none",
                       color: getThemeText(),
                       cursor: "pointer",
                       fontSize: 13,
                       textAlign: "left",
                     }}
                   >
-                    <span>{getThemeIcon(t.value as ThemeMode)}</span>
-                    <span>{t.label}</span>
+                    <span>{getThemeIcon(th.value as ThemeMode)}</span>
+                    <span>{t(`theme.${th.label}`, settings.uiLanguage)}</span>
                   </button>
                 ))}
                 <div style={{ borderTop: `1px solid ${getThemeBorder()}`, margin: "4px 0" }} />
@@ -804,10 +883,10 @@ function IndexPopup() {
                       }}
                       onClick={(e) => e.stopPropagation()}
                     />
-                    <span>接管网站</span>
+                    <span>{t("theme.takeover", settings.uiLanguage)}</span>
                   </div>
                 </label>
-                <div style={{ fontSize: 11, color: getThemeText(), opacity: 0.6, padding: "0px 12px 8px" }}>取消需要刷新页面</div>
+                <div style={{ fontSize: 11, color: getThemeText(), opacity: 0.6, padding: "0px 12px 8px" }}>{t("theme.takeoverHint", settings.uiLanguage)}</div>
               </div>
             )}
           </div>
@@ -818,6 +897,7 @@ function IndexPopup() {
               onClick={() => {
                 setShowSettingsMenu(!showSettingsMenu)
                 setShowThemeMenu(false)
+                setShowLangMenu(false)
               }}
               style={{
                 background: "none",
@@ -828,7 +908,7 @@ function IndexPopup() {
                 borderRadius: 4,
                 color: getThemeText(),
               }}
-              title="设置"
+              title="Settings"
             >
               ⚙
             </button>
@@ -847,7 +927,7 @@ function IndexPopup() {
               }}>
                 <button
                   onClick={async () => {
-                    if (confirm("确定要清除所有翻译缓存吗？")) {
+                    if (confirm(t("settings.clearCacheConfirm", settings.uiLanguage))) {
                       // Clear popup's own IndexedDB
                       const { clearCache } = await import("./storage/cache")
                       await clearCache()
@@ -860,7 +940,7 @@ function IndexPopup() {
                       } catch (e) {
                         console.log("[LF popup] No content script responding:", e)
                       }
-                      alert("缓存已清除")
+                      alert(t("settings.cacheCleared", settings.uiLanguage))
                     }
                     setShowSettingsMenu(false)
                   }}
@@ -877,7 +957,7 @@ function IndexPopup() {
                     textAlign: "left",
                   }}
                 >
-                  清除缓存
+                  {t("settings.clearCache", settings.uiLanguage)}
                 </button>
                 <button
                   onClick={() => {
@@ -897,7 +977,7 @@ function IndexPopup() {
                     textAlign: "left",
                   }}
                 >
-                  反馈问题
+                  {t("settings.feedback", settings.uiLanguage)}
                 </button>
                 <button
                   onClick={() => {
@@ -917,7 +997,7 @@ function IndexPopup() {
                     textAlign: "left",
                   }}
                 >
-                  源码仓库
+                  {t("settings.repo", settings.uiLanguage)}
                 </button>
                 <button
                   onClick={() => {
@@ -937,7 +1017,7 @@ function IndexPopup() {
                     textAlign: "left",
                   }}
                 >
-                  检查更新
+                  {t("settings.update", settings.uiLanguage)}
                 </button>
               </div>
             )}
@@ -946,7 +1026,7 @@ function IndexPopup() {
       </div>
 
       <div style={{ fontSize: 12, color: "#888", marginBottom: 12 }}>
-        支持:
+        {t("app.supported", settings.uiLanguage)}
         <a href="https://chatgpt.com" target="_blank" rel="noopener noreferrer" style={{ color: "#4a9eff", textDecoration: "none", margin: "0 4px" }}>ChatGPT</a>
         <a href="https://claude.ai" target="_blank" rel="noopener noreferrer" style={{ color: "#4a9eff", textDecoration: "none", margin: "0 4px" }}>Claude</a>
         <a href="https://gemini.google.com" target="_blank" rel="noopener noreferrer" style={{ color: "#4a9eff", textDecoration: "none", margin: "0 4px" }}>Gemini</a>
@@ -954,14 +1034,14 @@ function IndexPopup() {
 
       <div style={{ marginBottom: 12 }}>
         <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
-          翻译模式
+          {t("mode.label", settings.uiLanguage)}
         </label>
         <select
           value={settings.translationMode}
           onChange={(e) => update({ translationMode: e.target.value as TranslationMode })}
           style={{ width: "100%", padding: 6, borderRadius: 4, border: `1px solid ${getThemeBorder()}`, background: getThemeBg(), color: getThemeText() }}>
           {TRANSLATION_MODES.map((m) => (
-            <option key={m.value} value={m.value}>{m.label}</option>
+            <option key={m.value} value={m.value}>{t(`mode.${m.label}`, settings.uiLanguage)}</option>
           ))}
         </select>
       </div>
@@ -969,27 +1049,27 @@ function IndexPopup() {
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
         <div style={{ flex: 1 }}>
           <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
-            输出翻译语言
+            {t("outputLang.label", settings.uiLanguage)}
           </label>
           <select
             value={settings.nativeLanguage}
             onChange={(e) => update({ nativeLanguage: e.target.value as Language })}
             style={{ width: "100%", padding: 6, borderRadius: 4, border: `1px solid ${getThemeBorder()}`, background: getThemeBg(), color: getThemeText() }}>
             {LANGUAGES.filter((l) => l.value !== "auto").map((l) => (
-              <option key={l.value} value={l.value}>{l.label}</option>
+              <option key={l.value} value={l.value}>{t(`lang.${l.label}`, settings.uiLanguage)}</option>
             ))}
           </select>
         </div>
         <div style={{ flex: 1 }}>
           <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
-            模型输入语言
+            {t("inputLang.label", settings.uiLanguage)}
           </label>
           <select
             value={settings.siteLanguage}
             onChange={(e) => update({ siteLanguage: e.target.value as Language })}
             style={{ width: "100%", padding: 6, borderRadius: 4, border: `1px solid ${getThemeBorder()}`, background: getThemeBg(), color: getThemeText() }}>
             {LANGUAGES.filter((l) => l.value !== "auto").map((l) => (
-              <option key={l.value} value={l.value}>{l.label}</option>
+              <option key={l.value} value={l.value}>{t(`lang.${l.label}`, settings.uiLanguage)}</option>
             ))}
           </select>
         </div>
@@ -997,12 +1077,12 @@ function IndexPopup() {
 
       <div style={{ marginBottom: 12 }}>
         <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>
-          翻译引擎
+          {t("engine.label", settings.uiLanguage)}
           {settings.provider === "openai-api" && !aiConfigured && (
-            <span style={{ color: "#ef4444", marginLeft: 6, fontSize: 11 }}>未配置</span>
+            <span style={{ color: "#ef4444", marginLeft: 6, fontSize: 11 }}>{t("engine.notConfigured", settings.uiLanguage)}</span>
           )}
           {settings.provider === "universal-http" && !universalHttpConfigured && (
-            <span style={{ color: "#ef4444", marginLeft: 6, fontSize: 11 }}>未配置</span>
+            <span style={{ color: "#ef4444", marginLeft: 6, fontSize: 11 }}>{t("engine.notConfigured", settings.uiLanguage)}</span>
           )}
         </label>
         <div style={{ display: "flex", gap: 6 }}>
@@ -1023,7 +1103,7 @@ function IndexPopup() {
                 background: "#4a9eff", color: "#fff", fontSize: 12, cursor: "pointer",
               }}
             >
-              配置
+              {t("engine.configure", settings.uiLanguage)}
             </button>
           )}
           {settings.provider === "universal-http" && (
@@ -1035,7 +1115,7 @@ function IndexPopup() {
                 background: "#4a9eff", color: "#fff", fontSize: 12, cursor: "pointer",
               }}
             >
-              配置
+              {t("engine.configure", settings.uiLanguage)}
             </button>
           )}
         </div>
@@ -1048,7 +1128,7 @@ function IndexPopup() {
             checked={settings.fallbackEnabled}
             onChange={(e) => update({ fallbackEnabled: e.target.checked })}
           />
-          翻译失败时自动降级到备用引擎（按列表顺序）
+          {t("fallback.label", settings.uiLanguage)}
         </label>
       </div>
 
@@ -1059,7 +1139,7 @@ function IndexPopup() {
             checked={settings.translateVariants}
             onChange={(e) => update({ translateVariants: e.target.checked })}
           />
-          翻译语言变体 (例: 简 ⇄ 繁)
+          {t("variants.label", settings.uiLanguage)}
         </label>
       </div>
 
@@ -1072,7 +1152,7 @@ function IndexPopup() {
             checked={settings.playgroundEnabled}
             onChange={(e) => update({ playgroundEnabled: e.target.checked })}
           />
-          Translation Playground
+          {t("playground.label", settings.uiLanguage)}
           <button
             onClick={() => setShowPlaygroundExcludedSites(true)}
             disabled={!settings.playgroundEnabled}
@@ -1085,23 +1165,23 @@ function IndexPopup() {
               marginLeft: "auto",
               opacity: settings.playgroundEnabled ? 1 : 0.4,
             }}
-          >排除网站</button>
+          >{t("playground.exclude", settings.uiLanguage)}</button>
         </label>
         <div style={{ fontSize: 11, color: "#888", marginTop: 2, marginLeft: 22 }}>
-          在任意网页显示翻译悬浮按钮
+          {t("playground.hint", settings.uiLanguage)}
         </div>
       </div>
 
       <div style={{ borderTop: `1px solid ${getThemeBorder()}`, margin: "12px 0" }} />
 
       <div style={{ fontSize: 11, color: "#888", lineHeight: 1.5 }}>
-        <div>v0.0.1 · AGPL-3.0</div>
-        <div style={{ marginTop: 4 }}>翻译结果由第三方引擎提供，仅供参考</div>
+        <div>{t("app.version", settings.uiLanguage)}</div>
+        <div style={{ marginTop: 4 }}>{t("app.footer", settings.uiLanguage)}</div>
       </div>
 
-      {showAISettings && <AISettingsModal onClose={() => setShowAISettings(false)} theme={settings.theme} />}
-      {showUniversalHTTPSettings && <UniversalHTTPSettingsModal onClose={() => setShowUniversalHTTPSettings(false)} theme={settings.theme} />}
-      {showPlaygroundExcludedSites && <PlaygroundExcludedSitesModal onClose={() => setShowPlaygroundExcludedSites(false)} theme={settings.theme} />}
+      {showAISettings && <AISettingsModal onClose={() => setShowAISettings(false)} theme={settings.theme} uiLanguage={settings.uiLanguage} />}
+      {showUniversalHTTPSettings && <UniversalHTTPSettingsModal onClose={() => setShowUniversalHTTPSettings(false)} theme={settings.theme} uiLanguage={settings.uiLanguage} />}
+      {showPlaygroundExcludedSites && <PlaygroundExcludedSitesModal onClose={() => setShowPlaygroundExcludedSites(false)} theme={settings.theme} uiLanguage={settings.uiLanguage} />}
     </div>
   )
 }
