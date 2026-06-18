@@ -12,10 +12,11 @@ export interface TranslationOverlayOptions {
   originalHTML?: string
   failed?: boolean
   align?: "left" | "right"
+  uiLanguage?: UILanguage
 }
 
 export function createTranslationOverlay(options: TranslationOverlayOptions): HTMLElement {
-  const { sourceLanguage, targetLanguage, translatedText, originalText, originalHTML, failed, align = "left" } = options
+  const { sourceLanguage, targetLanguage, translatedText, originalText, originalHTML, failed, align = "left", uiLanguage = getDefaultUILanguage() } = options
 
   console.log("[LF] overlay-create: src=%s tgt=%s text=%s failed=%s", sourceLanguage ?? "auto", targetLanguage, translatedText.substring(0, 150), !!failed)
 
@@ -30,12 +31,12 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     // 失败 overlay：显示失败提示 + 重试按钮
     const failNotice = document.createElement("div")
     failNotice.className = "lf-fail-notice"
-    failNotice.textContent = `⚠ ${getLangLabel(sourceLanguage ?? "auto")} → ${getLangLabel(targetLanguage)} Translation Failed`
+    failNotice.textContent = `⚠ ${getLangLabel(sourceLanguage ?? "auto", uiLanguage)} → ${getLangLabel(targetLanguage, uiLanguage)} Translation Failed`
 
     const retryBtn = document.createElement("button")
     retryBtn.className = "lf-retry-btn"
     retryBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>`
-    retryBtn.title = t("confirm.retranslate", getDefaultUILanguage())
+    retryBtn.title = t("confirm.retranslate", uiLanguage)
     retryBtn.addEventListener("click", () => {
       container.dispatchEvent(new CustomEvent("lf-retry", { bubbles: true }))
     })
@@ -52,7 +53,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   // 语言标签
   const langTag = document.createElement("div")
   langTag.className = "lf-lang-tag"
-  langTag.textContent = `${getLangLabel(sourceLanguage ?? "auto")} → ${getLangLabel(targetLanguage)}`
+  langTag.textContent = `${getLangLabel(sourceLanguage ?? "auto", uiLanguage)} → ${getLangLabel(targetLanguage, uiLanguage)}`
   container.appendChild(langTag)
 
   const translatedHTML = markdownToHtml(translatedText)
@@ -72,7 +73,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   translatedDiv.querySelectorAll("pre").forEach((pre) => {
     const codeBtn = document.createElement("button")
     codeBtn.className = "lf-code-copy-btn"
-    codeBtn.textContent = "复制"
+    codeBtn.textContent = t("overlay.copy", uiLanguage)
     codeBtn.addEventListener("click", async (e) => {
       e.stopPropagation()
       e.preventDefault()
@@ -82,11 +83,11 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
         codeBtn.textContent = "✓"
         codeBtn.classList.add("lf-copied")
         setTimeout(() => {
-          codeBtn.textContent = "复制"
+    codeBtn.textContent = t("overlay.copy", uiLanguage)
           codeBtn.classList.remove("lf-copied")
         }, 1500)
       } catch {
-        codeBtn.textContent = "失败"
+        codeBtn.textContent = t("overlay.copyFailed", uiLanguage)
       }
     })
     pre.style.position = "relative"
@@ -124,11 +125,11 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
 
     const preBtn = document.createElement("button")
     preBtn.className = "lf-mode-btn lf-mode-pre"
-    preBtn.textContent = "文本"
+    preBtn.textContent = t("overlay.modeText", uiLanguage)
 
     const mdBtn = document.createElement("button")
     mdBtn.className = "lf-mode-btn lf-mode-md"
-    mdBtn.textContent = "渲染"
+    mdBtn.textContent = t("overlay.modeRender", uiLanguage)
     mdBtn.classList.add("lf-mode-active")
 
     preBtn.addEventListener("click", () => {
@@ -165,7 +166,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     const copyBtn = document.createElement("button")
     copyBtn.className = "lf-copy-btn"
     copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
-    copyBtn.title = "复制译文"
+    copyBtn.title = t("playground.copyTitle", uiLanguage)
 
     copyBtn.addEventListener("click", async () => {
       try {
@@ -184,7 +185,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     const retryBtn = document.createElement("button")
     retryBtn.className = "lf-retry-btn"
     retryBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>`
-    retryBtn.title = t("confirm.retranslate", getDefaultUILanguage())
+    retryBtn.title = t("confirm.retranslate", uiLanguage)
 
     retryBtn.addEventListener("click", () => {
       console.log("[LF] overlay-retry-clicked")

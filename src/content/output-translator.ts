@@ -139,6 +139,7 @@ export async function handleOutputTranslation(element: Element, retry = false): 
       translatedText: translatedMarkdown,
       originalText: markdownText,
       originalHTML,
+      uiLanguage: settings.uiLanguage,
     })
 
     // overlay 重试事件：重新触发翻译
@@ -160,6 +161,7 @@ export async function handleOutputTranslation(element: Element, retry = false): 
       translatedText: "",
       originalHTML,
       failed: true,
+      uiLanguage: settings.uiLanguage,
     })
     overlay.addEventListener("lf-retry", () => {
       handleOutputTranslation(currentElement, true)
@@ -214,6 +216,7 @@ export async function handleUserMessageTranslation(element: Element): Promise<vo
       targetLanguage: settings.siteLanguage,
       translatedText: originalText,
       align: "right",
+      uiLanguage: settings.uiLanguage,
     })
 
     insertOverlay(element, overlay, "user")
