@@ -26,11 +26,11 @@ const TRANSLATION_MODES: { value: TranslationMode; label: string }[] = [
   { value: "off", label: "off" },
 ]
 
-const PROVIDERS = [
-  { value: "edge", label: "Edge 翻译" },
-  { value: "google", label: "Google 翻译" },
-  { value: "openai-api", label: "OpenAI API" },
-  { value: "universal-http", label: "自定义 HTTP" },
+const PROVIDERS: { value: string; labelKey: string }[] = [
+  { value: "edge", labelKey: "provider.edge" },
+  { value: "google", labelKey: "provider.google" },
+  { value: "openai-api", labelKey: "provider.openaiApi" },
+  { value: "universal-http", labelKey: "provider.universalHttp" },
 ]
 
 const THEMES = [
@@ -1091,7 +1091,7 @@ function IndexPopup() {
             onChange={(e) => update({ provider: e.target.value })}
             style={{ flex: 1, padding: 6, borderRadius: 4, border: `1px solid ${getThemeBorder()}`, background: getThemeBg(), color: getThemeText() }}>
             {PROVIDERS.map((p) => (
-              <option key={p.value} value={p.value}>{p.label}</option>
+              <option key={p.value} value={p.value}>{t(p.labelKey, settings.uiLanguage)}</option>
             ))}
           </select>
           {settings.provider === "openai-api" && (

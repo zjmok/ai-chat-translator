@@ -13,9 +13,10 @@ import type { Language } from "./providers/types"
 import { normalizeLanguage, getLanguageGroup } from "./providers/types"
 import { onUrlChange } from "./utils/navigation"
 import { ExtractorChain, HtmlMarkdownExtractor, PlainTextExtractor } from "./utils/extractor"
-import { MESSAGE_ID_ATTR } from "./adapters/constants"
+import { MESSAGE_ID_ATTR, ORIGINAL_TEXT_ATTR, ORIGINAL_TEXT_KEY, USER_TEXT_KEY, LOADING_ATTR } from "./adapters/constants"
 import { TranslationManager } from "./translation/manager"
 import { Playground } from "./playground"
+import { t, getDefaultUILanguage, type UILanguage } from "./i18n"
 import "./utils/overlay.css"
 
 let adapter: SiteAdapter | null = null
@@ -25,18 +26,23 @@ let completionDetector: CompletionDetector | null = null
 let isTranslatingInput = false
 let isSendingByExtension = false
 let lastUserOriginalText: string = ""
+let currentUILanguage: UILanguage = getDefaultUILanguage()
+
+function getUILang(): UILanguage {
+  return currentUILanguage
+}
 
 function setSendButtonLoading(loading: boolean): void {
   const sendButton = adapter?.getSendButton()
   if (!sendButton) return
 
   if (loading) {
-    sendButton.setAttribute("data-lf-loading", "true")
+    sendButton.setAttribute(LOADING_ATTR, "true")
     sendButton.setAttribute("aria-disabled", "true")
     ;(sendButton as HTMLButtonElement).disabled = true
     sendButton.classList.add("lf-send-loading")
   } else {
-    sendButton.removeAttribute("data-lf-loading")
+    sendButton.removeAttribute(LOADING_ATTR)
     sendButton.removeAttribute("aria-disabled")
     ;(sendButton as HTMLButtonElement).disabled = false
     sendButton.classList.remove("lf-send-loading")
@@ -72,19 +78,19 @@ function showTranslationConfirmModal(
         <span class="lf-confirm-title">${langLabel}</span>
       </div>
       <div class="lf-confirm-body">
-        <div class="lf-confirm-label">原文</div>
+        <div class="lf-confirm-label">${t("confirm.original", getUILang())}</div>
         <div class="lf-confirm-view lf-confirm-original-pre"></div>
         <div class="lf-confirm-label-row">
-          <span class="lf-confirm-label">翻译</span>
-          <button class="lf-btn-retranslate">重新翻译</button>
-          <button class="lf-btn-reset">重置</button>
+          <span class="lf-confirm-label">${t("confirm.translation", getUILang())}</span>
+          <button class="lf-btn-retranslate">${t("confirm.retranslate", getUILang())}</button>
+          <button class="lf-btn-reset">${t("confirm.reset", getUILang())}</button>
         </div>
         <textarea class="lf-confirm-textarea"></textarea>
       </div>
       <div class="lf-confirm-footer">
-        <button class="lf-btn lf-btn-send-original">直接发送</button>
-        <button class="lf-btn lf-btn-send">发送</button>
-        <button class="lf-btn lf-btn-cancel">取消</button>
+        <button class="lf-btn lf-btn-send-original">${t("confirm.sendOriginal", getUILang())}</button>
+        <button class="lf-btn lf-btn-send">${t("confirm.send", getUILang())}</button>
+        <button class="lf-btn lf-btn-cancel">${t("confirm.cancel", getUILang())}</button>
       </div>
     `
 
@@ -121,7 +127,7 @@ function showTranslationConfirmModal(
     retranslateBtn.addEventListener("click", async () => {
       if (!onRetranslate) return
       retranslateBtn.classList.add("lf-btn-retranslate-loading")
-      retranslateBtn.textContent = "翻译中..."
+      retranslateBtn.textContent = t("confirm.translating", getUILang())
       try {
         const newTranslation = await onRetranslate(originalText, targetLang)
         currentTranslated = newTranslation
@@ -131,7 +137,7 @@ function showTranslationConfirmModal(
         console.log("[LF] retranslate failed")
       } finally {
         retranslateBtn.classList.remove("lf-btn-retranslate-loading")
-        retranslateBtn.textContent = "重新翻译"
+        retranslateBtn.textContent = t("confirm.retranslate", getUILang())
       }
     })
 
@@ -144,7 +150,7 @@ function showTranslationConfirmModal(
     sendBtn.addEventListener("click", () => {
       if (!textarea.value.trim()) {
         textarea.classList.add("lf-confirm-textarea-error")
-        textarea.placeholder = "翻译内容不能为空"
+        textarea.placeholder = t("confirm.emptyError", getUILang())
         return
       }
       textarea.classList.remove("lf-confirm-textarea-error")
@@ -167,7 +173,7 @@ function showTranslationConfirmModal(
         e.stopPropagation()
         if (!textarea.value.trim()) {
           textarea.classList.add("lf-confirm-textarea-error")
-          textarea.placeholder = "翻译内容不能为空"
+          textarea.placeholder = t("confirm.emptyError", getUILang())
           return
         }
         textarea.classList.remove("lf-confirm-textarea-error")
@@ -239,7 +245,7 @@ async function handleInputTranslation(inputText: string): Promise<void> {
 
     if (settings.translationMode === "semi-auto") {
       if (translationFailed) {
-        alert("翻译失败，请检查翻译引擎设置")
+        alert(t("confirm.translateFailed", getUILang()))
       }
       const result = await showTranslationConfirmModal(inputText, translated, "auto", settings.siteLanguage, async (text, lang) => {
         const r = await translateInputText(text, lang as Language, true)
@@ -505,7 +511,7 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
   // Check dataset first (survives Angular in-place re-render),
   // then session-stored original text, then cache lookup.
   let originalText =
-    (element as HTMLElement).dataset.lfOriginalText ||
+    (element as HTMLElement).dataset[ORIGINAL_TEXT_KEY] ||
     lastUserOriginalText ||
     null
 
@@ -513,7 +519,7 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
     // Use adapter-provided clean text if available (Gemini user-query
     // contains screen-reader labels and button text that contaminate textContent)
     const translatedText =
-      (element as HTMLElement).dataset.lfUserText || element.textContent?.trim() || ""
+      (element as HTMLElement).dataset[USER_TEXT_KEY] || element.textContent?.trim() || ""
     if (!translatedText || translatedText.length < 2) return
     originalText = await findOriginalByTranslated(translatedText)
     if (originalText) console.log("[LF] user-msg: found-from-cache text=%s", originalText.substring(0, 200))
@@ -524,7 +530,7 @@ async function handleUserMessageTranslation(element: Element): Promise<void> {
   if (!originalText) return
 
   // Store on element so it survives future in-place re-renders
-  ;(element as HTMLElement).dataset.lfOriginalText = originalText
+  ;(element as HTMLElement).dataset[ORIGINAL_TEXT_KEY] = originalText
 
   try {
     const overlay = createTranslationOverlay({
@@ -639,6 +645,7 @@ function applyTheme(themeMode: ThemeMode, takeOverSiteTheme: boolean = true): vo
 
 async function init(): Promise<void> {
   const settings = await getSettings()
+  currentUILanguage = settings.uiLanguage
 
   // Initialize TranslationManager (shared by main flow and Playground)
   const allProviders = ["edge", "google", "openai-api", "universal-http"]
@@ -690,6 +697,10 @@ async function init(): Promise<void> {
       if (newVal.theme !== oldVal.theme || newVal.takeOverSiteTheme !== oldVal.takeOverSiteTheme) {
         console.log("[LF] settings-change: theme=%s takeOver=%s", newVal.theme, newVal.takeOverSiteTheme)
         applyTheme(newVal.theme, newVal.takeOverSiteTheme)
+      }
+
+      if (newVal.uiLanguage !== oldVal.uiLanguage) {
+        currentUILanguage = newVal.uiLanguage
       }
     }
   })

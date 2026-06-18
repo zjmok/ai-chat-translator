@@ -2,7 +2,7 @@ export type Language = "auto" | "zh" | "zh-hant" | "yue" | "en" | "ja" | "ko" | 
 
 /**
  * Normalize language code for comparison.
- * e.g. "zh-CN" �?"zh", "zh-TW" �?"zh", "en-US" �?"en"
+ * e.g. "zh-CN" → "zh", "zh-TW" → "zh", "en-US" → "en"
  * "zh-hant" and "yue" are preserved as-is (case-insensitive).
  */
 export function normalizeLanguage(lang: string): Language {
@@ -53,7 +53,7 @@ export function toProviderLanguage(lang: Language, provider: string): string {
 
 /**
  * Get the language group for variant-aware comparison.
- * Variants share the same group (e.g. zh/zh-hant/yue �?"zh").
+ * Variants share the same group (e.g. zh/zh-hant/yue → "zh").
  */
 export function getLanguageGroup(lang: Language): string {
   const normalized = normalizeLanguage(lang)

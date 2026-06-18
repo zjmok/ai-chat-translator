@@ -1,6 +1,6 @@
 import type { SiteAdapter, CompletionDetector } from "./types"
 import { DebounceCompletionDetector } from "./types"
-import { TRANSLATED_ATTR, MESSAGE_ID_ATTR } from "./constants"
+import { TRANSLATED_ATTR, MESSAGE_ID_ATTR, USER_TEXT_KEY } from "./constants"
 import { insertBeforeWithReplace, insertAfterWithReplace } from "./overlay-utils"
 
 class GeminiCompletionDetector implements CompletionDetector {
@@ -227,7 +227,7 @@ export class GeminiAdapter implements SiteAdapter {
           // Store clean message text so content.ts can find original via cache
           const cleanText = this.getUserMessageText(userQuery)
           if (cleanText) {
-            (userQuery as HTMLElement).dataset.lfUserText = cleanText
+            (userQuery as HTMLElement).dataset[USER_TEXT_KEY] = cleanText
           }
           callback(userQuery, "user")
         }

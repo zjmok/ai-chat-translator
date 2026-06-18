@@ -1,5 +1,7 @@
 import type { Language } from "../providers/types"
 import { getLangLabel } from "./lang"
+import { ORIGINAL_TEXT_KEY } from "../adapters/constants"
+import { t, getDefaultUILanguage, type UILanguage } from "../i18n"
 import { markdownToHtml } from "./markdown"
 
 export interface TranslationOverlayOptions {
@@ -21,7 +23,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   container.className = `lf-translation-overlay ${align === "right" ? "lf-align-right" : ""}`
 
   if (originalText) {
-    container.dataset.lfOriginalText = originalText
+    container.dataset[ORIGINAL_TEXT_KEY] = originalText
   }
 
   if (failed) {
@@ -32,7 +34,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     const retryBtn = document.createElement("button")
     retryBtn.className = "lf-retry-btn"
     retryBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>`
-    retryBtn.title = "重新翻译"
+    retryBtn.title = t("confirm.retranslate", getDefaultUILanguage())
     retryBtn.addEventListener("click", () => {
       container.dispatchEvent(new CustomEvent("lf-retry", { bubbles: true }))
     })
@@ -172,7 +174,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     const retryBtn = document.createElement("button")
     retryBtn.className = "lf-retry-btn"
     retryBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>`
-    retryBtn.title = "重新翻译"
+    retryBtn.title = t("confirm.retranslate", getDefaultUILanguage())
 
     retryBtn.addEventListener("click", () => {
       console.log("[LF] overlay-retry-clicked")
