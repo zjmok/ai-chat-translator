@@ -969,6 +969,7 @@ function IndexPopup() {
                 >
                   {t("settings.clearCache", settings.uiLanguage)}
                 </button>
+                <div style={{ borderTop: `1px solid ${getThemeBorder()}`, margin: "4px 0" }} />
                 <button
                   onClick={() => {
                     window.open(`https://github.com/${REPO}/issues`, "_blank")
@@ -1028,6 +1029,27 @@ function IndexPopup() {
                   }}
                 >
                   {t("settings.update", settings.uiLanguage)}
+                </button>
+                <div style={{ borderTop: `1px solid ${getThemeBorder()}`, margin: "4px 0" }} />
+                <button
+                  onClick={() => {
+                    window.open("https://ai-chat-translator.zjmok.workers.dev/privacy", "_blank")
+                    setShowSettingsMenu(false)
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    width: "100%",
+                    padding: "8px 12px",
+                    border: "none",
+                    background: "none",
+                    color: getThemeText(),
+                    cursor: "pointer",
+                    fontSize: 13,
+                    textAlign: "left",
+                  }}
+                >
+                  {t("settings.privacy", settings.uiLanguage)}
                 </button>
               </div>
             )}
