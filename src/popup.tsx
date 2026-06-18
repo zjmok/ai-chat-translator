@@ -317,7 +317,7 @@ function UniversalHTTPSettingsModal({ onClose, theme }: { onClose: () => void; t
           }}>
             不知道如何填写? 把
             <a
-              href="https://github.com/zjmok/AIChatTranslator/blob/main/skills/translation-engine-config/SKILL.md"
+              href="https://github.com/zjmok/ai-chat-translator/blob/main/skills/translation-engine-config/SKILL.md"
               target="_blank"
               rel="noopener noreferrer"
               style={{ color: isDark ? "#ffd700" : "#c49b00", fontWeight: 600, textDecoration: "underline", cursor: "pointer" }}
@@ -719,7 +719,7 @@ function IndexPopup() {
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "#404040" : "#ddd"
   }
 
-  const REPO = "zjmok/AIChatTranslator"
+  const REPO = "zjmok/ai-chat-translator"
 
   return (
     <div style={{ width: 360, padding: 16, fontFamily: "system-ui, sans-serif", background: getThemeBg(), color: getThemeText() }}>
