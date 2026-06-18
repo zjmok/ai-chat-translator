@@ -41,6 +41,7 @@ export interface AppSettings {
   takeOverSiteTheme: boolean
   playgroundEnabled: boolean
   playgroundExcludedSites: string[]
+  playgroundTargetLang: Language
   uiLanguage: UILanguage
 }
 
@@ -63,6 +64,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   takeOverSiteTheme: true,
   playgroundEnabled: false,
   playgroundExcludedSites: [],
+  playgroundTargetLang: "en",
   uiLanguage: getDefaultUILanguage(),
 }
 

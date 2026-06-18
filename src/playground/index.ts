@@ -1,7 +1,7 @@
 import type { Language } from "../providers/types"
 import type { TranslationManager } from "../translation/manager"
 import { getLangLabel } from "../utils/lang"
-import { getSettings, storage, type ThemeMode } from "../storage/settings"
+import { getSettings, saveSettings, storage, type ThemeMode } from "../storage/settings"
 import { translateMarkdown } from "../utils/markdown-ast"
 import { t, type UILanguage } from "../i18n"
 import "./playground.css"
@@ -115,7 +115,7 @@ export class Playground {
   async init(): Promise<void> {
     const settings = await getSettings()
     this.state.sourceLang = "auto"
-    this.state.targetLang = settings.siteLanguage
+    this.state.targetLang = settings.playgroundTargetLang || settings.siteLanguage
     this.uiLanguage = settings.uiLanguage
 
     if (!settings.playgroundEnabled) {
@@ -132,7 +132,7 @@ export class Playground {
   private watchSettings(): void {
     storage.watch({
       "app-settings": (change) => {
-        const newVal = change.newValue as { theme?: ThemeMode; playgroundEnabled?: boolean; playgroundExcludedSites?: string[] } | undefined
+        const newVal = change.newValue as { theme?: ThemeMode; playgroundEnabled?: boolean; playgroundExcludedSites?: string[]; playgroundTargetLang?: Language } | undefined
         if (newVal?.theme) {
           this.applyTheme(newVal.theme)
         }
@@ -148,6 +148,15 @@ export class Playground {
             this.setEnabled(false)
           } else if (!excluded && newVal.playgroundEnabled && !this.container) {
             this.setEnabled(true)
+          }
+        }
+        if (newVal?.playgroundTargetLang) {
+          this.state.targetLang = newVal.playgroundTargetLang
+          if (this.panel) {
+            const targetSelect = this.panel.querySelector(".lf-pg-target-lang") as HTMLSelectElement
+            if (targetSelect) {
+              targetSelect.value = newVal.playgroundTargetLang
+            }
           }
         }
       }
@@ -333,8 +342,9 @@ export class Playground {
     this.panel.querySelector(".lf-pg-copy-btn")!.addEventListener("click", () => this.copyResult())
     this.panel.querySelector(".lf-pg-clear-btn")!.addEventListener("click", () => this.clear())
 
-    targetSelect.addEventListener("change", () => {
+    targetSelect.addEventListener("change", async () => {
       this.state.targetLang = targetSelect.value as Language
+      await saveSettings({ playgroundTargetLang: this.state.targetLang })
     })
 
     const sourceTextarea = this.panel.querySelector(".lf-pg-source") as HTMLTextAreaElement
