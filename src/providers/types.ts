@@ -1,10 +1,10 @@
-export type Language = "auto" | "en" | "zh" | "zh-hant" | "yue" | "ja" | "ko" | "de" | "fr" | "es" | "ru" | "pt"
+export type Language = "auto" | "zh" | "zh-hant" | "yue" | "ja" | "ko" | "en" | "de" | "fr" | "es" | "ru" | "pt"
 
 /**
  * 支持语言列表的唯一真源（含 "auto"）。
  * popup、playground、utils/lang.ts 共用，避免列表漂移。
  */
-export const SUPPORTED_LANGUAGES: Language[] = ["auto", "en", "zh", "zh-hant", "yue", "ja", "ko", "de", "fr", "es", "ru", "pt"]
+export const SUPPORTED_LANGUAGES: Language[] = ["auto", "zh", "zh-hant", "yue", "ja", "ko", "en", "de", "fr", "es", "ru", "pt"]
 
 /**
  * 归一化语言代码用于比较。
@@ -16,7 +16,7 @@ export function normalizeLanguage(lang: string): Language {
   const explicit: string[] = ["zh-hant", "yue"]
   if (explicit.includes(lower)) return lower as Language
   const base = lang.split("-")[0].toLowerCase()
-  const supported: Language[] = ["en", "zh", "zh-hant", "yue", "ja", "ko", "de", "fr", "es", "ru", "pt"]
+  const supported: Language[] = ["zh", "zh-hant", "yue", "ja", "ko", "en", "de", "fr", "es", "ru", "pt"]
   return supported.includes(base as Language) ? (base as Language) : (lang as Language)
 }
 

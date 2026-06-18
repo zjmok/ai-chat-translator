@@ -1,13 +1,13 @@
 // 界面语言类型：10 种语言同步维护
-export type UILanguage = "en" | "zh" | "zh-hant" | "ja" | "ko" | "de" | "fr" | "es" | "ru" | "pt"
+export type UILanguage = "zh" | "zh-hant" | "ja" | "ko" | "en" | "de" | "fr" | "es" | "ru" | "pt"
 
 // 界面语言选项（value + 本地化名称），供设置页下拉使用
 export const UI_LANGUAGES: { value: UILanguage; label: string }[] = [
-  { value: "en", label: "English" },
   { value: "zh", label: "简体中文" },
   { value: "zh-hant", label: "繁體中文" },
   { value: "ja", label: "日本語" },
   { value: "ko", label: "한국어" },
+  { value: "en", label: "English" },
   { value: "de", label: "Deutsch" },
   { value: "fr", label: "Français" },
   { value: "es", label: "Español" },
@@ -26,7 +26,7 @@ export function getDefaultUILanguage(): UILanguage {
   // 优先精确匹配繁体中文变体
   const exact = lang.toLowerCase().replace("_", "-")
   if (exact === "zh-hant" || exact === "zh-tw" || exact === "zh-hk") return "zh-hant"
-  const supported: UILanguage[] = ["en", "zh", "zh-hant", "ja", "ko", "de", "fr", "es", "ru", "pt"]
+  const supported: UILanguage[] = ["zh", "zh-hant", "ja", "ko", "en", "de", "fr", "es", "ru", "pt"]
   if (supported.includes(base as UILanguage)) return base as UILanguage
   return "en"
 }

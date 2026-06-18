@@ -11,7 +11,7 @@ import { getDefaultUILanguage } from "../i18n"
 function getDefaultNativeLanguage(): Language {
   const lang = navigator.language || "zh"
   const base = lang.split("-")[0].toLowerCase()
-  const supported: Language[] = ["en", "zh", "ja", "ko", "de", "fr", "es", "ru", "pt"]
+  const supported: Language[] = ["zh", "ja", "ko", "en", "de", "fr", "es", "ru", "pt"]
   return supported.includes(base as Language) ? (base as Language) : "zh"
 }
 
