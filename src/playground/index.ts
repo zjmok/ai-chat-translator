@@ -132,7 +132,7 @@ export class Playground {
   private watchSettings(): void {
     storage.watch({
       "app-settings": (change) => {
-        const newVal = change.newValue as { theme?: ThemeMode; playgroundEnabled?: boolean; playgroundExcludedSites?: string[]; playgroundTargetLang?: Language } | undefined
+        const newVal = change.newValue as { theme?: ThemeMode; playgroundEnabled?: boolean; playgroundExcludedSites?: string[]; playgroundTargetLang?: Language; uiLanguage?: UILanguage } | undefined
         if (newVal?.theme) {
           this.applyTheme(newVal.theme)
         }
@@ -150,12 +150,23 @@ export class Playground {
             this.setEnabled(true)
           }
         }
-        if (newVal?.playgroundTargetLang) {
+        if (newVal?.playgroundTargetLang && newVal.playgroundTargetLang !== this.state.targetLang) {
           this.state.targetLang = newVal.playgroundTargetLang
           if (this.panel) {
             const targetSelect = this.panel.querySelector(".lf-pg-target-lang") as HTMLSelectElement
             if (targetSelect) {
               targetSelect.value = newVal.playgroundTargetLang
+            }
+          }
+        }
+        if (newVal?.uiLanguage && newVal.uiLanguage !== this.uiLanguage) {
+          this.uiLanguage = newVal.uiLanguage
+          if (this.panel && this.container) {
+            this.panel.remove()
+            this.panel = null
+            this.renderPanel()
+            if (this.state.isOpen) {
+              this.panel!.style.display = "flex"
             }
           }
         }
