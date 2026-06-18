@@ -18,6 +18,8 @@ AI Chat Translator 是一个浏览器扩展，在 ChatGPT、Gemini、Claude 等 
 src/
 ├── content.ts              # Content script 主入口
 ├── popup.tsx               # Popup 设置页
+├── i18n/                   # 国际化
+│   └── index.ts            # t() 函数 + 10 种语言翻译
 ├── providers/              # 翻译引擎层
 │   ├── types.ts            # Translator 接口 + Language 类型 + 语言工具函数
 │   ├── google.ts           # Google 翻译 Provider
@@ -157,6 +159,8 @@ interface AppSettings {
   takeOverSiteTheme: boolean          // 是否接管站点主题
   playgroundEnabled: boolean          // 是否启用翻译 Playground
   playgroundExcludedSites: string[]   // Playground 排除网站 (glob 模式)
+  playgroundTargetLang: Language      // Playground 翻译目标语言（持久化）
+  uiLanguage: UILanguage              // 界面语言
 }
 ```
 
@@ -213,7 +217,7 @@ npm run package  # 打包 zip
 | 确认框（半自动模式） | ✅ 完成 | 原文纯文本 + 译文编辑 + 重置 + Enter 快捷键 |
 | Popup 设置页 | ✅ 完成 | 翻译模式/Provider/语言方向/主题/Playground 开关 |
 | Theme 管理 | ✅ 完成 | 解耦到各适配器 observeTheme() + 站点主题接管 |
-| Translation Playground | ✅ 完成 | 浮窗式翻译测试面板，可拖拽 |
+| Translation Playground | ✅ 完成 | 浮窗式翻译面板，可拖拽 |
 | 语言变体跳过 | ✅ 完成 | translateVariants 设置 + getLanguageGroup 分组 |
 
 ## Phase 2 待实现
@@ -269,5 +273,6 @@ npm run package  # 打包 zip
 - 缓存 key 包含版本号（`CACHE_KEY_VERSION = 2`），升级时 bump 版本号即可自动失效旧缓存
 - 缓存 key 不再包含 `sourceLanguage`（v2 变更），格式为 `SHA-256(v2:text:targetLanguage:provider)`
 - IndexedDB 版本为 6，升级时会删除旧 store 重建
-- Playground 在所有页面可用（非 AI 对话网站也可使用），由 `playgroundEnabled` 设置控制，支持通过 `playgroundExcludedSites` 排除特定网站
 - `isSendingByExtension` 标志用于区分扩展自身触发的发送和用户手动发送，避免重复翻译
+- Playground 在所有页面可用（非 AI 对话网站也可使用），由 `playgroundEnabled` 设置控制，支持通过 `playgroundExcludedSites` 排除特定网站
+- i18n 使用 `t(key, lang)` 函数，key 格式为 `模块.功能`，10 种语言同步维护（"Translation Playground" 暂不翻译）
