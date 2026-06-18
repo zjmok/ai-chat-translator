@@ -4,6 +4,10 @@ import { EdgeTranslator } from "./edge"
 import { OpenAIApiTranslator } from "./openai-api"
 import { UniversalHTTPTranslator } from "./universal-http"
 
+/**
+ * 翻译引擎管理器。
+ * 维护 Provider 注册表，按 config.providers 顺序尝试，失败时按 fallbackEnabled 决定是否降级。
+ */
 export class TranslatorManager {
   private providers: Map<string, Translator> = new Map()
   private config: TranslatorConfig
@@ -25,6 +29,11 @@ export class TranslatorManager {
     this.providers.set(provider.name, provider)
   }
 
+  /**
+   * 执行翻译。
+   * 按 config.providers 顺序尝试，首个成功即返回。
+   * 失败时若 fallbackEnabled=true 则降级到下一个，否则直接抛出。
+   */
   async translate(req: TranslateRequest): Promise<TranslateResult> {
     const providerNames = this.config.providers
     const errors: Error[] = []
@@ -59,15 +68,7 @@ export class TranslatorManager {
     )
   }
 
-  getProvider(name: string): Translator | undefined {
-    return this.providers.get(name)
-  }
-
   getAvailableProviders(): string[] {
     return Array.from(this.providers.keys())
-  }
-
-  updateConfig(config: Partial<TranslatorConfig>): void {
-    this.config = { ...this.config, ...config }
   }
 }

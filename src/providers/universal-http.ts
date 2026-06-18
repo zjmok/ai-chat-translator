@@ -1,6 +1,11 @@
 import type { Translator, TranslateRequest, TranslateResult, Language } from "./types"
 import { getUniversalHTTPSettings, type UniversalHTTPSettings } from "../storage/settings"
 
+/**
+ * 按点路径从对象中取值。
+ * 支持 `a.b.c` 和 `a[0].b` 形式。
+ * 用于从翻译 API 响应中按 responsePath 提取译文。
+ */
 function resolvePath(obj: any, path: string): string | null {
   const segments = path.replace(/\[(\d+)\]/g, ".$1").split(".")
   let current = obj
@@ -13,6 +18,7 @@ function resolvePath(obj: any, path: string): string | null {
   return null
 }
 
+/** 替换 body 模板中的 {{text}}/{{sourceLang}}/{{targetLang}} 占位符 */
 function replaceTemplateVars(template: string, text: string, targetLang: string): string {
   return template
     .replace(/\{\{text\}\}/g, text)
@@ -20,6 +26,11 @@ function replaceTemplateVars(template: string, text: string, targetLang: string)
     .replace(/\{\{targetLang\}\}/g, targetLang)
 }
 
+/**
+ * 通用 HTTP 翻译 Provider。
+ * 适配任意 HTTP 翻译 API，可配置 URL/Method/Headers/Body/ResponsePath。
+ * responsePath 配置对用户有一定理解门槛。
+ */
 export class UniversalHTTPTranslator implements Translator {
   readonly name = "universal-http"
 
@@ -35,6 +46,7 @@ export class UniversalHTTPTranslator implements Translator {
       throw new Error("Universal HTTP provider not configured. Please set API URL.")
     }
 
+    // 解析 headers JSON，失败则用默认 Content-Type
     let headers: Record<string, string> = { "Content-Type": "application/json" }
     try {
       const parsed = JSON.parse(settings.headers)
@@ -54,6 +66,7 @@ export class UniversalHTTPTranslator implements Translator {
       fetchOptions.body = body
     }
 
+    // GET 方法：参数拼接到 URL
     const url = settings.method === "GET"
       ? `${settings.url}?text=${encodeURIComponent(text)}&source=auto&target=${encodeURIComponent(targetLanguage)}`
       : settings.url
@@ -84,6 +97,7 @@ export class UniversalHTTPTranslator implements Translator {
   }
 }
 
+/** 测试通用 HTTP 连接（翻译 "Hello" 到中文验证配置） */
 export async function testUniversalHTTPConnection(): Promise<string> {
   const settings = await getUniversalHTTPSettings()
 

@@ -1,8 +1,13 @@
 import type { Translator, TranslateRequest, TranslateResult, Language } from "./types"
 import { toProviderLanguage } from "./types"
 
+/** Google 翻译非官方 API 端点（无需认证，但可能不稳定） */
 const GOOGLE_TRANSLATE_URL = "https://translate.googleapis.com/translate_a/single"
 
+/**
+ * Google 翻译 Provider。
+ * 使用 translate.googleapis.com 非官方接口，无需认证。
+ */
 export class GoogleTranslator implements Translator {
   readonly name = "google"
 
@@ -32,6 +37,7 @@ export class GoogleTranslator implements Translator {
 
     const data = await response.json()
 
+    // Google 返回嵌套数组：data[0] 是翻译段数组，每段 [0] 为译文
     let translatedText = ""
     if (Array.isArray(data)) {
       for (const segment of data[0]) {
@@ -45,6 +51,7 @@ export class GoogleTranslator implements Translator {
       throw new Error("Google translation returned empty result")
     }
 
+    // data[2] 为检测到的源语言代码
     const detectedSource = (data[2] as string) || sl
     console.log("[LF] google-response: detected=%s text=%s", detectedSource, translatedText.substring(0, 200))
 

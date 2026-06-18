@@ -1,5 +1,6 @@
 export { translateMarkdown, extractTranslatableTexts } from "./markdown-ast"
 
+/** 计算文本的 SHA-256 哈希（用于缓存 key） */
 export async function hashText(text: string): Promise<string> {
   const encoder = new TextEncoder()
   const data = encoder.encode(text)
@@ -8,6 +9,11 @@ export async function hashText(text: string): Promise<string> {
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("")
 }
 
+/**
+ * 长文本分片。
+ * 按段落 → 句子 → 换行 → 强制 切分，避免在词中间断开。
+ * @param maxChars 单片最大字符数（默认 4500）
+ */
 export function chunkText(text: string, maxChars: number = 4500): string[] {
   if (text.length <= maxChars) return [text]
 
@@ -20,18 +26,18 @@ export function chunkText(text: string, maxChars: number = 4500): string[] {
       break
     }
 
-    // Try to split at paragraph boundary
+    // 优先在段落边界切分
     let splitIndex = remaining.lastIndexOf("\n\n", maxChars)
     if (splitIndex === -1 || splitIndex < maxChars * 0.3) {
-      // Try sentence boundary
+      // 次选：句子边界
       splitIndex = remaining.lastIndexOf(". ", maxChars)
     }
     if (splitIndex === -1 || splitIndex < maxChars * 0.3) {
-      // Try newline
+      // 再次：换行
       splitIndex = remaining.lastIndexOf("\n", maxChars)
     }
     if (splitIndex === -1 || splitIndex < maxChars * 0.3) {
-      // Force split
+      // 兜底：强制切分
       splitIndex = maxChars
     }
 

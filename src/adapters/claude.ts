@@ -1,82 +1,26 @@
 import type { SiteAdapter, CompletionDetector } from "./types"
-import { DebounceCompletionDetector } from "./types"
+import { BaseCompletionDetector } from "./types"
 import { TRANSLATED_ATTR, MESSAGE_ID_ATTR } from "./constants"
-import { insertBeforeWithReplace, insertAfterWithReplace } from "./overlay-utils"
+import { insertBeforeWithReplace, insertAfterWithReplace } from "../utils/overlay"
+import { readContentEditableText } from "./input-utils"
 
-class ClaudeCompletionDetector implements CompletionDetector {
-  private debounceDetector: DebounceCompletionDetector
-
-  constructor(debounceDetector: DebounceCompletionDetector) {
-    this.debounceDetector = debounceDetector
+class ClaudeCompletionDetector extends BaseCompletionDetector {
+  constructor() {
+    super(800, 120000) // Claude 回复可能较长，总超时放宽到 120 秒
   }
 
-  waitForCompletion(element: Element, getContent: () => string): Promise<void> {
-    return new Promise((resolve) => {
-      let debounceTimer: ReturnType<typeof setTimeout> | null = null
-      let startTime = 0
-      let lastContent = ""
+  protected isStreaming(element: Element): boolean {
+    // 主检测：data-is-streaming 属性
+    const streamingEl = element.closest("[data-is-streaming]") ?? element
+    if (streamingEl.getAttribute("data-is-streaming") === "true") return true
 
-      const clear = () => {
-        if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null }
-      }
+    // 备用检测：生成期间发送按钮被禁用
+    const sendBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')
+    if (sendBtn && (sendBtn.disabled || sendBtn.getAttribute("aria-disabled") === "true")) {
+      return true
+    }
 
-      const schedule = () => {
-        clear()
-        debounceTimer = setTimeout(() => {
-          console.log("[LF] claude-wait: content-stable")
-          resolve()
-        }, 800)
-      }
-
-      const poll = () => {
-        const now = Date.now()
-        if (!startTime) startTime = now
-
-        if (now - startTime > 120000) { clear(); resolve(); return }
-        if (!element.isConnected) { clear(); resolve(); return }
-
-        // Primary check: data-is-streaming attribute
-        // Claude sets data-is-streaming="true" while generating, "false" when done
-        const streamingEl = element.closest("[data-is-streaming]") ?? element
-        const isStreaming = streamingEl.getAttribute("data-is-streaming")
-        if (isStreaming === "true") {
-          // Still streaming, reset debounce and keep polling
-          if (debounceTimer) {
-          }
-          clear()
-          lastContent = ""
-          requestAnimationFrame(poll)
-          return
-        }
-
-        // Secondary check: send button disabled state
-        const sendBtn = document.querySelector('button[aria-label="Send message"]')
-        const sendBtnDisabled = sendBtn && (sendBtn.disabled || sendBtn.getAttribute("aria-disabled") === "true")
-        if (sendBtnDisabled) {
-          // Still generating, reset debounce
-          clear()
-          lastContent = ""
-          requestAnimationFrame(poll)
-          return
-        }
-
-        // Streaming appears done �?use content stability debounce
-        const content = getContent()
-
-        if (content !== lastContent) {
-          lastContent = content
-          if (!content.trim()) { requestAnimationFrame(poll); return }
-          schedule()
-        } else if (content.trim()) {
-          // Content unchanged, keep polling to catch late updates
-          requestAnimationFrame(poll)
-        } else {
-          requestAnimationFrame(poll)
-        }
-      }
-
-      poll()
-    })
+    return false
   }
 }
 
@@ -87,10 +31,10 @@ export class ClaudeAdapter implements SiteAdapter {
     return window.location.hostname.includes("claude.ai")
   }
 
-  // ─── Input ───────────────────────────────────────────────
+  // ─── 输入 ───────────────────────────────────────────────
 
   getInputElement(): HTMLElement | null {
-    // TipTap ProseMirror editor
+    // TipTap ProseMirror 编辑器
     const editor = document.querySelector(
       'div[contenteditable="true"][data-testid="chat-input"]'
     )
@@ -100,15 +44,7 @@ export class ClaudeAdapter implements SiteAdapter {
   getInputText(): string {
     const input = this.getInputElement()
     if (!input) return ""
-
-    const lines: string[] = []
-    for (const child of input.children) {
-      const text = child.textContent || ""
-      if (text) lines.push(text)
-    }
-    // If no children, try textContent directly
-    if (lines.length === 0) return input.textContent || ""
-    return lines.join("\n")
+    return readContentEditableText(input)
   }
 
   setInputText(text: string): void {
@@ -119,8 +55,7 @@ export class ClaudeAdapter implements SiteAdapter {
       input.focus()
       document.execCommand("selectAll", false)
       document.execCommand("insertText", false, text)
-      // Dispatch input event so TipTap/ProseMirror + React detect the change
-      // and enable the send button
+      // 派发 input 事件，让 TipTap/ProseMirror + React 检测变化并启用发送按钮
       input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }))
     }
   }
@@ -132,29 +67,29 @@ export class ClaudeAdapter implements SiteAdapter {
     if (sendBtn instanceof HTMLButtonElement && !sendBtn.disabled) {
       sendBtn.click()
     } else {
-      // Button may be disabled because React state hasn't synced yet
+      // 按钮可能因 React 状态尚未同步而禁用
       sendBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
     }
   }
 
-  // ─── Response ────────────────────────────────────────────
+  // ─── 回复 ────────────────────────────────────────────────
 
   getResponseElements(): Element[] {
-    // Each assistant turn is wrapped in a div[data-is-streaming]
+    // 每个 assistant 轮次包装在 div[data-is-streaming] 中
     const turns = document.querySelectorAll('div[data-is-streaming]')
     if (turns.length > 0) return Array.from(turns)
 
-    // Fallback: .font-claude-response containers
+    // 兜底：.font-claude-response 容器
     return Array.from(document.querySelectorAll(".font-claude-response"))
   }
 
   getResponseText(element: Element): string {
-    // Target .standard-markdown to exclude tool-use areas
+    // 优先取 .standard-markdown，排除工具调用区域
     const markdownEl = element.querySelector(".standard-markdown")
     if (markdownEl) {
       return markdownEl.textContent ?? ""
     }
-    // Fallback: get text from .font-claude-response-body paragraphs
+    // 兜底：从 .font-claude-response-body 段落取文本
     const paragraphs = element.querySelectorAll(".font-claude-response-body")
     if (paragraphs.length > 0) {
       return Array.from(paragraphs).map(p => p.textContent ?? "").join("\n\n")
@@ -175,14 +110,14 @@ export class ClaudeAdapter implements SiteAdapter {
     const existingId = element.getAttribute(MESSAGE_ID_ATTR)
     if (existingId) return existingId
 
-    // Use data-is-streaming attribute or content hash
+    // 使用 data-is-streaming 属性或内容哈希
     const content = this.getResponseText(element)
     const id = `claude-${content.length}-${content.substring(0, 50).replace(/\s/g, "_")}`
     element.setAttribute(MESSAGE_ID_ATTR, id)
     return id
   }
 
-  // ─── Observe ─────────────────────────────────────────────
+  // ─── 观察 ───────────────────────────────────────────────
 
   observeMessages(
     callback: (element: Element, role: "user" | "assistant") => void
@@ -192,7 +127,7 @@ export class ClaudeAdapter implements SiteAdapter {
         for (const node of mutation.addedNodes) {
           if (!(node instanceof Element)) continue
 
-          // User message: data-user-message-bubble
+          // 用户消息：data-user-message-bubble
           const userBubble = node.matches?.("[data-user-message-bubble]")
             ? node
             : node.querySelector?.("[data-user-message-bubble]")
@@ -204,7 +139,7 @@ export class ClaudeAdapter implements SiteAdapter {
             }
           }
 
-          // Assistant message: data-is-streaming
+          // assistant 消息：data-is-streaming
           const modelTurn = node.matches?.("[data-is-streaming]")
             ? node
             : node.querySelector?.("[data-is-streaming]")
@@ -228,17 +163,17 @@ export class ClaudeAdapter implements SiteAdapter {
     return () => observer.disconnect()
   }
 
-  // ─── Overlay placement ───────────────────────────────────
+  // ─── Overlay 放置 ───────────────────────────────────────────
 
   /**
-   * Insert translation overlay above the action buttons.
+   * 在操作按钮上方插入翻译 overlay。
    *
-   * - assistant: insert BEFORE div[role="group"][aria-label="Message actions"]
-   * - user: insert AFTER the user message bubble
+   * - assistant：插入到 div[role="group"][aria-label="Message actions"] 之前
+   * - user：插入到用户消息气泡之后
    */
   insertOverlay(element: Element, overlay: HTMLElement, role: "user" | "assistant"): void {
     if (role === "assistant") {
-      // Walk up from data-is-streaming to find the sibling actions row
+      // 从 data-is-streaming 向上查找兄弟操作行
       const streamingEl = element.closest("[data-is-streaming]") ?? element
       let parent: Element | null = streamingEl.parentElement
       while (parent) {
@@ -250,12 +185,12 @@ export class ClaudeAdapter implements SiteAdapter {
         parent = parent.parentElement
       }
 
-      // Fallback: after the response element
+      // 兜底：插入到回复元素之后
       insertAfterWithReplace(element, overlay)
       return
     }
 
-    // User: insert after the message bubble
+    // 用户：插入到消息气泡之后
     const bubble = element.closest("[data-user-message-bubble]") ?? element
     insertAfterWithReplace(bubble, overlay)
   }
@@ -266,7 +201,7 @@ export class ClaudeAdapter implements SiteAdapter {
 
   setTheme(theme: "light" | "dark"): void {
     document.documentElement.setAttribute("data-mode", theme)
-    // Also update the cds-root element
+    // 同步更新 cds-root 元素
     const cdsRoot = document.querySelector(".cds-root")
     if (cdsRoot) {
       cdsRoot.setAttribute("data-mode", theme)
@@ -274,7 +209,7 @@ export class ClaudeAdapter implements SiteAdapter {
   }
 
   createCompletionDetector(): CompletionDetector {
-    return new ClaudeCompletionDetector(new DebounceCompletionDetector())
+    return new ClaudeCompletionDetector()
   }
 
   getSendButton(): Element | null {
@@ -282,24 +217,24 @@ export class ClaudeAdapter implements SiteAdapter {
   }
 
   getResponseHTML(element: Element): string {
-    // Target .standard-markdown to get clean content excluding tool-use areas
-    // The DOM structure is: .font-claude-response > [grid] > [rows] > .standard-markdown
-    // Tool calls (like "Check product self-knowledge skill") are in sibling elements, not inside .standard-markdown
+    // 优先取 .standard-markdown，获取排除工具调用区域的干净内容
+    // DOM 结构：.font-claude-response > [grid] > [rows] > .standard-markdown
+    // 工具调用（如 "Check product self-knowledge skill"）位于兄弟元素中，不在 .standard-markdown 内
     const markdownContent = element.querySelector(".standard-markdown") ??
       element.querySelector(".font-claude-response") ??
       element.querySelector(".markdown") ?? element
     let html = markdownContent.innerHTML ?? ""
 
-    // Claude-specific HTML preprocessing before Turndown conversion:
-    // 1. Remove code block language label divs
-    //    DOM: div[role="group"][aria-label="python code"] > div.text-text-500 > "python"
-    //    These labels are siblings of <pre>, Turndown would output them as plain text paragraphs
+    // Claude 专用 HTML 预处理（Turndown 转换前）：
+    // 1. 移除代码块语言标签 div
+    //    DOM：div[role="group"][aria-label="python code"] > div.text-text-500 > "python"
+    //    这些标签是 <pre> 的兄弟元素，Turndown 会将其输出为纯文本段落
     html = html.replace(
       /<div[^>]*class="[^"]*text-text-500[^"]*"[^>]*>\s*\w+\s*<\/div>/gi,
       ""
     )
 
-    // 2. Decode HTML entities that Turndown doesn't handle
+    // 2. 解码 Turndown 不处理的 HTML 实体
     html = html.replace(/&quot;/g, '"')
     html = html.replace(/&#39;/g, "'")
     html = html.replace(/&apos;/g, "'")

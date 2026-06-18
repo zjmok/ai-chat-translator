@@ -2,30 +2,24 @@ import { useEffect, useState, useCallback, useRef } from "react"
 import type { AppSettings, TranslationMode, ThemeMode, AIProviderSettings, UniversalHTTPSettings } from "./storage/settings"
 import { getSettings, saveSettings, getAIProviderSettings, saveAIProviderSettings, getUniversalHTTPSettings, saveUniversalHTTPSettings, DEFAULT_AI_PROMPT_TEMPLATE, DEFAULT_UNIVERSAL_HTTP_SETTINGS } from "./storage/settings"
 import type { Language } from "./providers/types"
+import { SUPPORTED_LANGUAGES } from "./providers/types"
 import { fetchOpenAIApiModels, testOpenAIApiConnection } from "./providers/openai-api"
 import { t, UI_LANGUAGES, type UILanguage } from "./i18n"
 
-const LANGUAGES: { value: Language; label: string }[] = [
-  { value: "auto", label: "auto" },
-  { value: "en", label: "en" },
-  { value: "zh", label: "zh" },
-  { value: "zh-hant", label: "zh-hant" },
-  { value: "yue", label: "yue" },
-  { value: "ja", label: "ja" },
-  { value: "ko", label: "ko" },
-  { value: "de", label: "de" },
-  { value: "fr", label: "fr" },
-  { value: "es", label: "es" },
-  { value: "ru", label: "ru" },
-  { value: "pt", label: "pt" },
-]
+// 翻译目标语言选项（与 SUPPORTED_LANGUAGES 同步，label 直接用语言代码）
+const LANGUAGES: { value: Language; label: string }[] = SUPPORTED_LANGUAGES.map((lang) => ({
+  value: lang,
+  label: lang,
+}))
 
+// 翻译模式选项：label 为 i18n key 后缀（如 mode.auto）
 const TRANSLATION_MODES: { value: TranslationMode; label: string }[] = [
   { value: "auto", label: "auto" },
   { value: "semi-auto", label: "semiAuto" },
   { value: "off", label: "off" },
 ]
 
+// 翻译引擎选项：labelKey 为完整 i18n key
 const PROVIDERS: { value: string; labelKey: string }[] = [
   { value: "edge", labelKey: "provider.edge" },
   { value: "google", labelKey: "provider.google" },
@@ -33,12 +27,14 @@ const PROVIDERS: { value: string; labelKey: string }[] = [
   { value: "universal-http", labelKey: "provider.universalHttp" },
 ]
 
+// 主题选项：label 为 i18n key 后缀（如 theme.system）
 const THEMES = [
   { value: "system", label: "system" },
   { value: "light", label: "light" },
   { value: "dark", label: "dark" },
 ]
 
+/** OpenAI 兼容 API 设置弹窗：配置 baseUrl/apiKey/model/promptTemplate，支持拉取模型与连接测试。 */
 function AISettingsModal({ onClose, theme, uiLanguage }: { onClose: () => void; theme: ThemeMode; uiLanguage: UILanguage }) {
   const [settings, setSettings] = useState<AIProviderSettings>({ baseUrl: "", apiKey: "", model: "", promptTemplate: DEFAULT_AI_PROMPT_TEMPLATE })
   const [models, setModels] = useState<string[]>([])
@@ -59,6 +55,7 @@ function AISettingsModal({ onClose, theme, uiLanguage }: { onClose: () => void; 
     await saveAIProviderSettings(partial)
   }
 
+  // 拉取可用模型列表，失败时回显错误
   const handleFetchModels = useCallback(async () => {
     setLoading(true)
     setTestResult(null)
@@ -66,26 +63,28 @@ function AISettingsModal({ onClose, theme, uiLanguage }: { onClose: () => void; 
       const list = await fetchOpenAIApiModels()
       setModels(list)
       setShowDropdown(true)
-    } catch (e: any) {
-      setTestResult({ ok: false, msg: e.message })
+    } catch (e: unknown) {
+      setTestResult({ ok: false, msg: e instanceof Error ? e.message : String(e) })
     } finally {
       setLoading(false)
     }
   }, [])
 
+  // 测试连接：发起一次最小翻译请求验证配置
   const handleTest = useCallback(async () => {
     setTesting(true)
     setTestResult(null)
     try {
       const result = await testOpenAIApiConnection()
       setTestResult({ ok: true, msg: `${t("ai.connectionSuccess", uiLanguage)}${result}` })
-    } catch (e: any) {
-      setTestResult({ ok: false, msg: e.message })
+    } catch (e: unknown) {
+      setTestResult({ ok: false, msg: e instanceof Error ? e.message : String(e) })
     } finally {
       setTesting(false)
     }
   }, [])
 
+  // 根据主题计算颜色变量（深色/浅色两套）
   const isDark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
   const bgColor = isDark ? "#1e1e1e" : "#fff"
   const textColor = isDark ? "#e0e0e0" : "#333"
@@ -233,6 +232,7 @@ function AISettingsModal({ onClose, theme, uiLanguage }: { onClose: () => void; 
   )
 }
 
+/** 自定义 HTTP 翻译服务设置弹窗：配置 URL/Method/Headers/Body/ResponsePath，支持示例查看与连接测试。 */
 function UniversalHTTPSettingsModal({ onClose, theme, uiLanguage }: { onClose: () => void; theme: ThemeMode; uiLanguage: UILanguage }) {
   const [settings, setSettings] = useState<UniversalHTTPSettings>({
     url: "", method: "POST",
@@ -258,11 +258,12 @@ function UniversalHTTPSettingsModal({ onClose, theme, uiLanguage }: { onClose: (
     setTesting(true)
     setTestResult(null)
     try {
+      // 懒加载避免主 bundle 体积膨胀
       const { testUniversalHTTPConnection } = await import("./providers/universal-http")
       const result = await testUniversalHTTPConnection()
       setTestResult({ ok: true, msg: `${t("ai.connectionSuccess", uiLanguage)}${result}` })
-    } catch (e: any) {
-      setTestResult({ ok: false, msg: e.message })
+    } catch (e: unknown) {
+      setTestResult({ ok: false, msg: e instanceof Error ? e.message : String(e) })
     } finally {
       setTesting(false)
     }
@@ -484,6 +485,7 @@ function UniversalHTTPSettingsModal({ onClose, theme, uiLanguage }: { onClose: (
   )
 }
 
+/** Playground 排除网站管理弹窗：支持手动添加与一键添加当前网站，使用 glob 模式。 */
 function PlaygroundExcludedSitesModal({ onClose, theme, uiLanguage }: { onClose: () => void; theme: ThemeMode; uiLanguage: UILanguage }) {
   const [sites, setSites] = useState<string[]>([])
   const [inputValue, setInputValue] = useState("")
@@ -495,6 +497,7 @@ function PlaygroundExcludedSitesModal({ onClose, theme, uiLanguage }: { onClose:
     detectCurrentTabSite()
   }, [])
 
+  // 检测当前标签页 URL，生成默认排除模式（如 *.openai.com）
   const detectCurrentTabSite = async () => {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
@@ -509,14 +512,14 @@ function PlaygroundExcludedSitesModal({ onClose, theme, uiLanguage }: { onClose:
   }
 
   const hostnameToPattern = (hostname: string): string => {
-    // IP address (v4 or v6) — no wildcard
+    // IP 地址（v4/v6）与 localhost 不使用通配符
     const isIPv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
     const isIPv6 = hostname.includes(":") || hostname === "localhost"
     if (isIPv4 || isIPv6) return hostname
-    // Regular domain: use *.baseDomain
+    // 普通域名：使用 *.baseDomain 形式
     const parts = hostname.split(".")
     if (parts.length <= 2) return `*.${hostname}`
-    // e.g. chat.openai.com → *.openai.com
+    // 如 chat.openai.com → *.openai.com（取最后两段作为根域名）
     return `*.${parts.slice(-2).join(".")}`
   }
 
@@ -538,6 +541,7 @@ function PlaygroundExcludedSitesModal({ onClose, theme, uiLanguage }: { onClose:
     setTimeout(() => setHint(null), 3000)
   }
 
+  // 添加排除网站：去重 + 大小写归一，重复时显示提示
   const addSite = async (value?: string) => {
     const val = (value ?? inputValue).trim().toLowerCase()
     if (!val) return
@@ -556,6 +560,7 @@ function PlaygroundExcludedSitesModal({ onClose, theme, uiLanguage }: { onClose:
     await addSite(currentTabPattern)
   }
 
+  // 移除排除网站
   const removeSite = async (site: string) => {
     const updated = sites.filter((s) => s !== site)
     setSites(updated)
@@ -650,6 +655,7 @@ function PlaygroundExcludedSitesModal({ onClose, theme, uiLanguage }: { onClose:
   )
 }
 
+/** Popup 主组件：渲染设置页主界面，协调各设置弹窗与菜单。 */
 function IndexPopup() {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [showAISettings, setShowAISettings] = useState(false)
@@ -668,6 +674,7 @@ function IndexPopup() {
     getSettings().then(setSettings)
   }, [])
 
+  // 弹窗关闭后重新检测 Provider 配置状态，用于显示"未配置"警告
   useEffect(() => {
     getAIProviderSettings().then((s) => {
       setAiConfigured(!!(s.baseUrl && s.apiKey && s.model))
@@ -677,7 +684,7 @@ function IndexPopup() {
     })
   }, [showAISettings, showUniversalHTTPSettings])
 
-  // Close menus when clicking outside
+  // 点击菜单外部时关闭所有下拉菜单
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
@@ -698,12 +705,14 @@ function IndexPopup() {
     return <div style={{ padding: 16 }}>Loading...</div>
   }
 
+  // 部分更新设置：先合并到 state，再持久化
   const update = async (partial: Partial<AppSettings>) => {
     const updated = { ...settings, ...partial }
     setSettings(updated)
     await saveSettings(partial)
   }
 
+  // 主题图标映射
   const getThemeIcon = (theme: ThemeMode) => {
     switch (theme) {
       case "system": return "💻"
@@ -715,6 +724,7 @@ function IndexPopup() {
   const isPopupDark = settings.theme === "dark" || (settings.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
   const mutedColor = isPopupDark ? "#888" : "#999"
 
+  // 主题色辅助函数：根据 settings.theme 返回对应颜色（system 模式实时读取 prefers-color-scheme）
   const getThemeBg = () => {
     if (settings.theme === "dark") return "#1e1e1e"
     if (settings.theme === "light") return "#ffffff"
@@ -928,10 +938,10 @@ function IndexPopup() {
                 <button
                   onClick={async () => {
                     if (confirm(t("settings.clearCacheConfirm", settings.uiLanguage))) {
-                      // Clear popup's own IndexedDB
+                      // 清除 popup 自身的 IndexedDB 缓存
                       const { clearCache } = await import("./storage/cache")
                       await clearCache()
-                      // Notify content script in the active tab to clear its IndexedDB
+                      // 通知当前标签页的 content script 清除其运行环境的 IndexedDB
                       try {
                         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
                         if (tab?.id) {

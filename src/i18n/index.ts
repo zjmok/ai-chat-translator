@@ -1,5 +1,7 @@
+// 界面语言类型：10 种语言同步维护
 export type UILanguage = "en" | "zh" | "zh-hant" | "ja" | "ko" | "de" | "fr" | "es" | "ru" | "pt"
 
+// 界面语言选项（value + 本地化名称），供设置页下拉使用
 export const UI_LANGUAGES: { value: UILanguage; label: string }[] = [
   { value: "en", label: "English" },
   { value: "zh", label: "简体中文" },
@@ -13,10 +15,15 @@ export const UI_LANGUAGES: { value: UILanguage; label: string }[] = [
   { value: "pt", label: "Português" },
 ]
 
+/**
+ * 根据浏览器语言推断默认界面语言。
+ * 优先匹配繁体中文变体（zh-Hant / zh-TW / zh-HK），
+ * 其次按主标签匹配支持列表，最后回退到英文。
+ */
 export function getDefaultUILanguage(): UILanguage {
   const lang = navigator.language || "zh"
   const base = lang.split("-")[0].toLowerCase()
-  // Check exact match first (e.g. zh-Hant)
+  // 优先精确匹配繁体中文变体
   const exact = lang.toLowerCase().replace("_", "-")
   if (exact === "zh-hant" || exact === "zh-tw" || exact === "zh-hk") return "zh-hant"
   const supported: UILanguage[] = ["en", "zh", "zh-hant", "ja", "ko", "de", "fr", "es", "ru", "pt"]
@@ -24,8 +31,8 @@ export function getDefaultUILanguage(): UILanguage {
   return "en"
 }
 
-// Translation key-value pairs per locale
-// All keys are hardcoded; language names remain in original form
+// 各语言的翻译键值表
+// 所有 key 硬编码，语言名称保留原文
 const LOCALES: Record<UILanguage, Record<string, string>> = {
   en: {
     "app.title": "AI Chat Translator",
@@ -1129,6 +1136,10 @@ const LOCALES: Record<UILanguage, Record<string, string>> = {
   },
 }
 
+/**
+ * 翻译查询函数。
+ * 查找顺序：指定语言 → 英文 → 返回 key 本身。
+ */
 export function t(key: string, lang: UILanguage): string {
   const locale = LOCALES[lang] || LOCALES.en
   return locale[key] ?? LOCALES.en[key] ?? key

@@ -1,6 +1,7 @@
 import type { Translator, TranslateRequest, TranslateResult, Language } from "./types"
 import { getAIProviderSettings, type AIProviderSettings, DEFAULT_AI_PROMPT_TEMPLATE } from "../storage/settings"
 
+/** 内部语言代码到英文名称映射（用于 prompt 中描述目标语言） */
 const LANGUAGE_NAMES: Record<string, string> = {
   zh: "Simplified Chinese",
   "zh-hant": "Traditional Chinese",
@@ -15,6 +16,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
   pt: "Portuguese",
 }
 
+/** 规范化 API base URL：去除尾部斜杠，确保以 /v1 结尾 */
 function getApiBase(url: string): string {
   let base = url.replace(/\/+$/, "")
   if (!base.endsWith("/v1")) {
@@ -23,6 +25,7 @@ function getApiBase(url: string): string {
   return base
 }
 
+/** 用模板构建 prompt，替换 {{text}}/{{targetLang}} 等占位符 */
 function buildPrompt(template: string, text: string, targetLanguage: Language): string {
   const targetLang = LANGUAGE_NAMES[targetLanguage] || targetLanguage
 
@@ -33,6 +36,11 @@ function buildPrompt(template: string, text: string, targetLanguage: Language): 
     .replace(/\{\{sourceHint\}\}/g, "")
 }
 
+/**
+ * OpenAI 兼容 API 翻译 Provider。
+ * 适配 OpenAI/Gemini/Ollama 等兼容 /v1/chat/completions 的服务，
+ * 支持自定义 prompt 模板。
+ */
 export class OpenAIApiTranslator implements Translator {
   readonly name = "openai-api"
 
@@ -90,6 +98,7 @@ export class OpenAIApiTranslator implements Translator {
   }
 }
 
+/** 拉取可用模型列表（用于 popup 中模型下拉框） */
 export async function fetchOpenAIApiModels(): Promise<string[]> {
   const settings = await getAIProviderSettings()
   if (!settings.baseUrl || !settings.apiKey) {
@@ -111,6 +120,7 @@ export async function fetchOpenAIApiModels(): Promise<string[]> {
   return (data.data || []).map((m: { id: string }) => m.id).sort()
 }
 
+/** 测试 API 连接（发送 "hi" 验证配置是否可用） */
 export async function testOpenAIApiConnection(): Promise<string> {
   const settings = await getAIProviderSettings()
   if (!settings.baseUrl || !settings.apiKey || !settings.model) {

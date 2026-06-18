@@ -1,4 +1,5 @@
 import type { Language } from "../providers/types"
+import { SUPPORTED_LANGUAGES } from "../providers/types"
 import type { TranslationManager } from "../translation/manager"
 import { getLangLabel } from "../utils/lang"
 import { getSettings, saveSettings, storage, type ThemeMode } from "../storage/settings"
@@ -6,15 +7,18 @@ import { translateMarkdown } from "../utils/markdown-ast"
 import { t, type UILanguage } from "../i18n"
 import "./playground.css"
 
-const SUPPORTED_LANGUAGES: Language[] = ["auto", "zh", "zh-hant", "yue", "en", "ja", "ko", "de", "fr", "es", "ru", "pt"]
-
+// 内置忽略的协议：在这些页面不显示 Playground
 const EXCLUDED_PROTOCOLS = ["chrome:", "edge:", "about:", "chrome-extension:"]
 
+/**
+ * 判断当前 URL 是否匹配用户配置的排除模式。
+ * 支持主机名通配（*.example.com）和路径通配（example.com/*）。
+ */
 function matchSite(hostname: string, pathname: string, pattern: string): boolean {
   const p = pattern.trim().toLowerCase()
   if (!p) return false
 
-  // Pattern contains path: match both hostname and pathname
+  // 模式包含路径：分别匹配主机名和路径
   const slashIdx = p.indexOf("/")
   if (slashIdx >= 0) {
     const hostPart = p.substring(0, slashIdx)
@@ -22,10 +26,11 @@ function matchSite(hostname: string, pathname: string, pattern: string): boolean
     return matchHostname(hostname, hostPart) && matchPath(pathname, pathPart)
   }
 
-  // Hostname-only pattern
+  // 仅主机名模式
   return matchHostname(hostname, p)
 }
 
+/** 主机名匹配：支持 *.example.com 前缀通配。 */
 function matchHostname(hostname: string, pattern: string): boolean {
   const h = hostname.toLowerCase()
   if (pattern.startsWith("*.")) {
@@ -35,6 +40,7 @@ function matchHostname(hostname: string, pattern: string): boolean {
   return h === pattern
 }
 
+/** 路径匹配：支持 /* 后缀通配。 */
 function matchPath(pathname: string, pattern: string): boolean {
   const path = pathname.toLowerCase()
   if (pattern === "/*") return true
@@ -53,8 +59,19 @@ interface PlaygroundState {
   translating: boolean
 }
 
+// 单例状态：保证全局只有一个 Playground 实例
 let playgroundInstance: Playground | null = null
+let playgroundInstantiated = false
 
+/**
+ * 翻译 Playground：浮窗式翻译面板，可在任意网页使用。
+ *
+ * 特性：
+ * - 单例模式（运行时守卫防止绕过 getInstance 创建实例）
+ * - 可拖拽悬浮按钮 + 可折叠翻译面板
+ * - 监听设置变化动态显示/隐藏
+ * - 跟随系统/手动主题
+ */
 export class Playground {
   private state: PlaygroundState
   private container: HTMLElement | null = null
@@ -63,7 +80,7 @@ export class Playground {
   private translationManager: TranslationManager | null = null
   private uiLanguage: UILanguage = "en"
 
-  // Drag state
+  // 拖拽状态：dragStarted 用于区分点击与拖拽，避免拖拽结束时误触点击
   private dragOffset = { x: 0, y: 0 }
   private isDragging = false
   private dragStarted = false
@@ -71,10 +88,17 @@ export class Playground {
   private boundOnDragMove: (e: MouseEvent) => void
   private boundOnDragEnd: () => void
   private boundOnKeyDown: (e: KeyboardEvent) => void
+  // 系统主题监听（仅在 theme=system 时挂载）
   private systemThemeMediaQuery: MediaQueryList | null = null
   private systemThemeHandler: ((e: MediaQueryListEvent) => void) | null = null
 
   private constructor() {
+    // 运行时守卫：防止外部通过 new Playground() 绕过 getInstance
+    if (playgroundInstantiated) {
+      throw new Error("Playground is a singleton. Use Playground.getInstance() instead.")
+    }
+    playgroundInstantiated = true
+
     this.state = {
       isOpen: false,
       sourceLang: "auto",
@@ -88,6 +112,7 @@ export class Playground {
     this.boundOnKeyDown = this.onKeyDown.bind(this)
   }
 
+  /** 获取单例实例。 */
   static getInstance(): Playground {
     if (!playgroundInstance) {
       playgroundInstance = new Playground()
@@ -95,10 +120,12 @@ export class Playground {
     return playgroundInstance
   }
 
+  /** 当前页面协议是否允许显示 Playground。 */
   static isPageAllowed(): boolean {
     return !EXCLUDED_PROTOCOLS.some((p) => location.protocol.startsWith(p))
   }
 
+  /** 当前页面是否被用户加入排除列表。 */
   static async isExcludedByUser(): Promise<boolean> {
     const settings = await getSettings()
     const sites = settings.playgroundExcludedSites
@@ -108,10 +135,12 @@ export class Playground {
     return sites.some((pattern) => matchSite(hostname, pathname, pattern))
   }
 
+  /** 注入翻译管理器（由 content script 在初始化时调用）。 */
   setTranslationManager(tm: TranslationManager): void {
     this.translationManager = tm
   }
 
+  /** 初始化：读取设置，按需渲染并监听设置变化。 */
   async init(): Promise<void> {
     const settings = await getSettings()
     this.state.sourceLang = "auto"
@@ -119,7 +148,7 @@ export class Playground {
     this.uiLanguage = settings.uiLanguage
 
     if (!settings.playgroundEnabled) {
-      // Still watch for setting changes so we can show/hide dynamically
+      // 即使未启用也监听设置变化，便于动态显示
       this.watchSettings()
       return
     }
@@ -129,6 +158,10 @@ export class Playground {
     this.watchSettings()
   }
 
+  /**
+   * 监听 chrome.storage 中 app-settings 的变化。
+   * 响应主题、启用状态、排除列表、目标语言、界面语言的变更。
+   */
   private watchSettings(): void {
     storage.watch({
       "app-settings": (change) => {
@@ -140,6 +173,7 @@ export class Playground {
           this.setEnabled(newVal.playgroundEnabled)
         }
         if (newVal?.playgroundExcludedSites !== undefined) {
+          // 排除列表变化后重新判断当前页面是否应显示
           const sites = newVal.playgroundExcludedSites
           const hostname = location.hostname
           const pathname = location.pathname
@@ -160,6 +194,7 @@ export class Playground {
           }
         }
         if (newVal?.uiLanguage && newVal.uiLanguage !== this.uiLanguage) {
+          // 界面语言变化：重建面板以更新所有 i18n 文本
           this.uiLanguage = newVal.uiLanguage
           if (this.panel && this.container) {
             this.panel.remove()
@@ -174,6 +209,7 @@ export class Playground {
     })
   }
 
+  /** 动态启用/禁用 Playground（用于设置变化时）。 */
   private setEnabled(enabled: boolean): void {
     if (enabled && !this.container) {
       this.render()
@@ -192,8 +228,9 @@ export class Playground {
     }
   }
 
+  /** 应用主题：system 模式下监听 prefers-color-scheme 变化。 */
   private applyTheme(themeMode: ThemeMode): void {
-    // Clean up previous system theme listener
+    // 清理上一次的系统主题监听
     if (this.systemThemeMediaQuery && this.systemThemeHandler) {
       this.systemThemeMediaQuery.removeEventListener("change", this.systemThemeHandler)
       this.systemThemeMediaQuery = null
@@ -215,6 +252,7 @@ export class Playground {
     }
   }
 
+  /** 渲染容器 + 悬浮按钮 + 面板。 */
   private render(): void {
     if (this.container) return
 
@@ -228,21 +266,22 @@ export class Playground {
     document.addEventListener("keydown", this.boundOnKeyDown)
   }
 
+  /** 渲染右下角悬浮按钮（可拖拽）。 */
   private renderFloatingButton(): void {
     this.floatingBtn = document.createElement("div")
     this.floatingBtn.className = "lf-pg-fab"
     this.floatingBtn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`
     this.floatingBtn.title = t("playground.title", this.uiLanguage)
 
-    // Position: bottom-right, 24px from edges
+    // 默认位置：右下角各 24px
     this.floatingBtn.style.right = "24px"
     this.floatingBtn.style.bottom = "24px"
 
-    // Drag support
+    // 拖拽支持
     this.floatingBtn.addEventListener("mousedown", (e) => this.onDragStart(e))
 
-    // Click to toggle panel
-    this.floatingBtn.addEventListener("click", (e) => {
+    // 点击切换面板（拖拽时不触发）
+    this.floatingBtn.addEventListener("click", () => {
       if (!this.dragStarted) {
         this.togglePanel()
       }
@@ -251,6 +290,7 @@ export class Playground {
     this.container!.appendChild(this.floatingBtn)
   }
 
+  /** 拖拽开始：记录初始偏移，绑定全局移动/结束事件。 */
   private onDragStart(e: MouseEvent): void {
     if (!this.floatingBtn) return
     this.isDragging = false
@@ -266,6 +306,7 @@ export class Playground {
     e.preventDefault()
   }
 
+  /** 拖拽移动：移动距离超过 5px 才视为拖拽，避免误触。 */
   private onDragMove(e: MouseEvent): void {
     if (!this.floatingBtn) return
     const dx = Math.abs(e.clientX - this.dragStartPos.x)
@@ -279,20 +320,23 @@ export class Playground {
     const x = e.clientX - this.dragOffset.x
     const y = e.clientY - this.dragOffset.y
 
+    // 切换为 left/top 定位，清除 right/bottom
     this.floatingBtn.style.left = x + "px"
     this.floatingBtn.style.top = y + "px"
     this.floatingBtn.style.right = "auto"
     this.floatingBtn.style.bottom = "auto"
   }
 
+  /** 拖拽结束：解绑事件，延迟重置 dragStarted 以避免触发 click。 */
   private onDragEnd(): void {
     this.isDragging = false
     document.removeEventListener("mousemove", this.boundOnDragMove)
     document.removeEventListener("mouseup", this.boundOnDragEnd)
-    // Reset dragStarted after click event fires
+    // 延迟重置：让 click 事件先触发并看到 dragStarted=true
     setTimeout(() => { this.dragStarted = false }, 0)
   }
 
+  /** 切换面板显示/隐藏。 */
   private togglePanel(): void {
     this.state.isOpen = !this.state.isOpen
     if (this.panel) {
@@ -303,12 +347,14 @@ export class Playground {
     }
   }
 
+  /** 键盘事件：Esc 关闭面板。 */
   private onKeyDown(e: KeyboardEvent): void {
     if (e.key === "Escape" && this.state.isOpen) {
       this.togglePanel()
     }
   }
 
+  /** 渲染翻译面板（含原文输入、翻译按钮、结果区、操作按钮）。 */
   private renderPanel(): void {
     this.panel = document.createElement("div")
     this.panel.className = "lf-pg-panel"
@@ -337,7 +383,7 @@ export class Playground {
       </div>
     `
 
-    // Populate target language select
+    // 填充目标语言下拉（排除 auto）
     const targetSelect = this.panel.querySelector(".lf-pg-target-lang") as HTMLSelectElement
 
     for (const lang of SUPPORTED_LANGUAGES) {
@@ -347,12 +393,13 @@ export class Playground {
     }
     targetSelect.value = this.state.targetLang
 
-    // Event listeners
+    // 事件绑定
     this.panel.querySelector(".lf-pg-close")!.addEventListener("click", () => this.togglePanel())
     this.panel.querySelector(".lf-pg-translate-btn")!.addEventListener("click", () => this.translate())
     this.panel.querySelector(".lf-pg-copy-btn")!.addEventListener("click", () => this.copyResult())
     this.panel.querySelector(".lf-pg-clear-btn")!.addEventListener("click", () => this.clear())
 
+    // 目标语言变化时持久化
     targetSelect.addEventListener("change", async () => {
       this.state.targetLang = targetSelect.value as Language
       await saveSettings({ playgroundTargetLang: this.state.targetLang })
@@ -363,7 +410,7 @@ export class Playground {
       this.state.sourceText = sourceTextarea.value
     })
 
-    // Ctrl+Enter to translate
+    // Ctrl/Cmd+Enter 触发翻译
     sourceTextarea.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault()
@@ -374,6 +421,7 @@ export class Playground {
     this.container!.appendChild(this.panel)
   }
 
+  /** 执行翻译：通过 translateMarkdown 走 AST 翻译管线。 */
   private async translate(): Promise<void> {
     if (this.state.translating) return
     const text = this.state.sourceText.trim()
@@ -407,12 +455,14 @@ export class Playground {
     }
   }
 
+  /** 更新结果区显示。 */
   private updateResult(): void {
     if (!this.panel) return
     const resultDiv = this.panel.querySelector(".lf-pg-result-text") as HTMLDivElement
     resultDiv.textContent = this.state.translatedText
   }
 
+  /** 更新翻译按钮的 loading 状态。 */
   private updateTranslatingState(): void {
     if (!this.panel) return
     const btn = this.panel.querySelector(".lf-pg-translate-btn") as HTMLButtonElement
@@ -421,6 +471,7 @@ export class Playground {
     btn.classList.toggle("lf-pg-translate-btn-loading", this.state.translating)
   }
 
+  /** 复制译文到剪贴板，并短暂提示"已复制"。 */
   private async copyResult(): Promise<void> {
     if (!this.state.translatedText) return
     try {
@@ -434,6 +485,7 @@ export class Playground {
     }
   }
 
+  /** 清空原文与译文。 */
   private clear(): void {
     this.state.sourceText = ""
     this.state.translatedText = ""
@@ -444,7 +496,7 @@ export class Playground {
     resultDiv.textContent = ""
   }
 
-  /** Fill source text from external (e.g. selected text) */
+  /** 从外部填充原文（如选中网页文本后唤起），并自动展开面板。 */
   setSourceText(text: string): void {
     this.state.sourceText = text
     if (!this.panel) return

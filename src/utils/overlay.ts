@@ -27,6 +27,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   }
 
   if (failed) {
+    // 失败 overlay：显示失败提示 + 重试按钮
     const failNotice = document.createElement("div")
     failNotice.className = "lf-fail-notice"
     failNotice.textContent = `⚠ ${getLangLabel(sourceLanguage ?? "auto")} → ${getLangLabel(targetLanguage)} Translation Failed`
@@ -48,6 +49,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     return container
   }
 
+  // 语言标签
   const langTag = document.createElement("div")
   langTag.className = "lf-lang-tag"
   langTag.textContent = `${getLangLabel(sourceLanguage ?? "auto")} → ${getLangLabel(targetLanguage)}`
@@ -56,14 +58,17 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   const translatedHTML = markdownToHtml(translatedText)
   console.log("[LF] overlay-rendered: html=%s", translatedHTML.substring(0, 150))
 
+  // 纯文本视图
   const translatedPre = document.createElement("div")
   translatedPre.className = "lf-translated-pre"
   translatedPre.textContent = translatedText
 
+  // 渲染后的 Markdown 视图
   const translatedDiv = document.createElement("div")
   translatedDiv.className = "lf-translated-text"
   translatedDiv.innerHTML = translatedHTML
 
+  // 为每个代码块添加复制按钮
   translatedDiv.querySelectorAll("pre").forEach((pre) => {
     const codeBtn = document.createElement("button")
     codeBtn.className = "lf-code-copy-btn"
@@ -88,6 +93,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     pre.appendChild(codeBtn)
   })
 
+  // 清理站点注入的按钮（保留扩展自己的复制按钮）
   const cleanupHostButtons = () => {
     translatedDiv.querySelectorAll("pre").forEach((pre) => {
       Array.from(pre.children).forEach((child) => {
@@ -98,12 +104,15 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
     })
   }
   cleanupHostButtons()
+  // 持续监听，防止站点重新注入按钮
   const hostBtnObserver = new MutationObserver(cleanupHostButtons)
   hostBtnObserver.observe(translatedDiv, { childList: true, subtree: true })
 
   if (align === "right") {
+    // 用户消息（右对齐）：仅显示纯文本
     container.appendChild(translatedPre)
   } else {
+    // assistant 消息：默认渲染视图，可切换到纯文本
     translatedPre.style.display = "none"
 
     const label = document.createElement("span")
@@ -149,6 +158,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   }
 
   if (align === "left") {
+    // 操作按钮组：复制 + 重试
     const actionGroup = document.createElement("div")
     actionGroup.className = "lf-btn-action-group"
 
@@ -189,6 +199,7 @@ export function createTranslationOverlay(options: TranslationOverlayOptions): HT
   return container
 }
 
+/** 在目标元素后插入 overlay，若已存在则替换 */
 export function insertTranslationOverlay(targetElement: Element, overlay: HTMLElement): void {
   const existing = targetElement.nextElementSibling
   if (existing?.classList.contains("lf-translation-overlay")) {
@@ -197,5 +208,31 @@ export function insertTranslationOverlay(targetElement: Element, overlay: HTMLEl
   } else {
     console.log("[LF] overlay-insert: after=%s", targetElement.tagName)
     targetElement.after(overlay)
+  }
+}
+
+/**
+ * 在目标元素前插入 overlay。
+ * 若前一个兄弟已是翻译 overlay，则替换它。
+ */
+export function insertBeforeWithReplace(target: Element, overlay: HTMLElement): void {
+  const prev = target.previousElementSibling
+  if (prev?.classList.contains("lf-translation-overlay")) {
+    prev.replaceWith(overlay)
+  } else {
+    target.before(overlay)
+  }
+}
+
+/**
+ * 在目标元素后插入 overlay。
+ * 若后一个兄弟已是翻译 overlay，则替换它。
+ */
+export function insertAfterWithReplace(target: Element, overlay: HTMLElement): void {
+  const next = target.nextElementSibling
+  if (next?.classList.contains("lf-translation-overlay")) {
+    next.replaceWith(overlay)
+  } else {
+    target.after(overlay)
   }
 }

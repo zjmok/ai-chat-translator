@@ -1,20 +1,16 @@
-/** Shared DOM attribute constants for adapters */
+/** 适配器共享的 DOM 属性常量 */
 
-/** Marks an element as already translated */
+/** 标记元素已翻译 */
 export const TRANSLATED_ATTR = "data-lf-translated"
 
-/** Stores a unique message ID on an element */
+/** 在元素上存储唯一消息 ID */
 export const MESSAGE_ID_ATTR = "data-lf-msg-id"
 
-/** Stores the original text before translation */
-export const ORIGINAL_TEXT_ATTR = "data-lf-original-text"
-/** CamelCase form for dataset access: element.dataset[ORIGINAL_TEXT_KEY] */
+/** 存储翻译前的原文 */
 export const ORIGINAL_TEXT_KEY = "lfOriginalText"
 
-/** Stores the user's original input text */
-export const USER_TEXT_ATTR = "data-lf-user-text"
-/** CamelCase form for dataset access: element.dataset[USER_TEXT_KEY] */
+/** 存储用户的原始输入文本 */
 export const USER_TEXT_KEY = "lfUserText"
 
-/** Marks a send button as loading during translation */
+/** 翻译期间标记发送按钮为 loading 状态 */
 export const LOADING_ATTR = "data-lf-loading"

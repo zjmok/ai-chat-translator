@@ -1,78 +1,27 @@
 import type { SiteAdapter, CompletionDetector } from "./types"
-import { DebounceCompletionDetector } from "./types"
+import { BaseCompletionDetector } from "./types"
 import { TRANSLATED_ATTR, MESSAGE_ID_ATTR, USER_TEXT_KEY } from "./constants"
-import { insertBeforeWithReplace, insertAfterWithReplace } from "./overlay-utils"
+import { insertBeforeWithReplace, insertAfterWithReplace } from "../utils/overlay"
+import { readContentEditableText } from "./input-utils"
 
-class GeminiCompletionDetector implements CompletionDetector {
-  private debounceDetector: DebounceCompletionDetector
-
-  constructor(debounceDetector: DebounceCompletionDetector) {
-    this.debounceDetector = debounceDetector
-  }
-
-  waitForCompletion(element: Element, getContent: () => string): Promise<void> {
-    return new Promise((resolve) => {
-      let debounceTimer: ReturnType<typeof setTimeout> | null = null
-      let startTime = 0
-      let lastContent = ""
-
-      const clear = () => {
-        if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null }
-      }
-
-      const schedule = () => {
-        clear()
-        debounceTimer = setTimeout(() => {
-
-          resolve()
-        }, 800)
-      }
-
-      const poll = () => {
-        const now = Date.now()
-        if (!startTime) startTime = now
-
-        if (now - startTime > 45000) { clear(); resolve(); return }
-        if (!element.isConnected) { clear(); resolve(); return }
-
-        // Check if response footer exists (action buttons appear when complete)
-        const modelResponse = element.closest("model-response")
-        const hasFooter = modelResponse?.querySelector(".response-container-footer")
-
-        if (!hasFooter) {
-          // Footer not yet rendered, response still in progress, reset debounce
-          clear()
-          lastContent = ""
-          requestAnimationFrame(poll)
-          return
-        }
-
-        const content = getContent()
-
-        if (content !== lastContent) {
-          lastContent = content
-          if (!content.trim()) { requestAnimationFrame(poll); return }
-          schedule()
-        } else if (content.trim()) {
-          requestAnimationFrame(poll)
-        } else {
-          requestAnimationFrame(poll)
-        }
-      }
-
-      poll()
-    })
+class GeminiCompletionDetector extends BaseCompletionDetector {
+  protected isStreaming(element: Element): boolean {
+    // Gemini 仅在回复完成后渲染 .response-container-footer
+    const modelResponse = element.closest("model-response")
+    return !modelResponse?.querySelector(".response-container-footer")
   }
 }
 
 export class GeminiAdapter implements SiteAdapter {
   readonly name = "gemini"
 
-  /** Buffered user messages waiting for response stability */
+  /** 等待响应稳定的待处理用户消息缓冲 */
   private pendingUserMessages: Element[] = []
 
-  /** Extract the clean message text from a user-query element, excluding
-   *  Angular screen-reader labels and action-button text. */
+  /**
+   * 从 user-query 元素提取干净的消息文本，
+   * 排除 Angular 屏幕阅读器标签和操作按钮文本。
+   */
   private getUserMessageText(element: Element): string {
     const queryTextLines = element.querySelectorAll(".query-text-line")
     if (queryTextLines.length > 0) {
@@ -103,19 +52,7 @@ export class GeminiAdapter implements SiteAdapter {
   getInputText(): string {
     const input = this.getInputElement()
     if (!input) return ""
-
-    const lines: string[] = []
-    for (const child of input.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        const text = child.textContent || ""
-        if (text) lines.push(text)
-      } else if (child.nodeType === Node.ELEMENT_NODE) {
-        const el = child as HTMLElement
-        const text = el.textContent || ""
-        lines.push(text)
-      }
-    }
-    return lines.join("\n")
+    return readContentEditableText(input)
   }
 
   setInputText(text: string): void {
@@ -126,10 +63,9 @@ export class GeminiAdapter implements SiteAdapter {
       input.focus()
       document.execCommand("selectAll", false)
       document.execCommand("insertText", false, text)
-      // Dispatch input event so Quill/Angular detect the change
+      // 派发 input 事件，让 Quill/Angular 检测到变化
       input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }))
     }
-
   }
 
   sendMessage(): void {
@@ -168,8 +104,8 @@ export class GeminiAdapter implements SiteAdapter {
     return markdownEl.textContent ?? ""
   }
 
-  // No getCopyButton �?clicking the copy button triggers Gemini's
-  // "Copied to clipboard" toast. Use htmlToMarkdown fallback instead.
+  // 不实现 getCopyButton：点击复制按钮会触发 Gemini 的 "Copied to clipboard" toast。
+  // 改用 htmlToMarkdown 降级方案。
 
   isTranslated(element: Element): boolean {
     return element.hasAttribute(TRANSLATED_ATTR)
@@ -206,25 +142,25 @@ export class GeminiAdapter implements SiteAdapter {
   }
 
   /**
-   * Observe messages with delayed user overlay insertion.
+   * 观察消息，延迟插入用户 overlay。
    *
-   * Gemini's Angular re-renders DOM when model-response appears,
-   * destroying any overlay inserted in user-query.
-   * Solution: buffer user messages and only emit them when the
-   * assistant response is detected �?by then the DOM is stable.
+   * Gemini 的 Angular 在 model-response 出现时会重渲染 DOM，
+   * 销毁 user-query 中已插入的 overlay。
+   * 方案：缓冲用户消息，仅在检测到 assistant 响应时才发出——
+   * 此时 DOM 已稳定。
    */
   observeMessages(
     callback: (element: Element, role: "user" | "assistant") => void
   ): () => void {
     const cleanups: (() => void)[] = []
 
-    // Helper: reprocess user-query elements that lost their overlays due to
-    // Angular re-rendering in-place (paginator click, response regeneration).
+    // 辅助函数：重新处理因 Angular 原地重渲染（分页器点击、回复重新生成）
+    // 而丢失 overlay 的 user-query 元素。
     const reprocessUserMessages = (): void => {
       const userQueries = document.querySelectorAll("user-query")
       for (const userQuery of userQueries) {
         if (!userQuery.querySelector(".lf-translation-overlay")) {
-          // Store clean message text so content.ts can find original via cache
+          // 存储干净的消息文本，content.ts 可通过缓存找到原文
           const cleanText = this.getUserMessageText(userQuery)
           if (cleanText) {
             (userQuery as HTMLElement).dataset[USER_TEXT_KEY] = cleanText
@@ -234,13 +170,13 @@ export class GeminiAdapter implements SiteAdapter {
       }
     }
 
-    // Main observer: detect new model-response / user-query nodes
+    // 主观察器：检测新的 model-response / user-query 节点
     const mainObserver = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
           if (!(node instanceof Element)) continue
 
-          // Detect user-query: buffer it, don't emit immediately
+          // 检测 user-query：缓冲，不立即发出
           const userMsg = node.matches?.("user-query")
             ? node
             : node.querySelector?.("user-query")
@@ -250,7 +186,7 @@ export class GeminiAdapter implements SiteAdapter {
             this.pendingUserMessages.push(userMsg)
           }
 
-          // Detect model-response: emit it, and also emit buffered user messages
+          // 检测 model-response：发出它，并发出缓冲的用户消息
           const modelMsg = node.matches?.("model-response")
             ? this.resolveResponseElement(node)
             : node.querySelector?.("model-response")
@@ -259,7 +195,7 @@ export class GeminiAdapter implements SiteAdapter {
 
           if (modelMsg && !this.isTranslated(modelMsg)) {
 
-            // Emit all buffered user messages first
+            // 先发出所有缓冲的用户消息
             const pending = this.pendingUserMessages.splice(0)
             for (const userElement of pending) {
               if (userElement.isConnected) {
@@ -267,11 +203,10 @@ export class GeminiAdapter implements SiteAdapter {
               }
             }
 
-            // Then emit the assistant message
+            // 再发出 assistant 消息
             callback(modelMsg, "assistant")
 
-            // Catch user-query elements that were re-rendered in-place
-            // (not added as new nodes) and lost their overlays.
+            // 捕获被原地重渲染（非新增节点）导致 overlay 丢失的 user-query
             reprocessUserMessages()
           }
         }
@@ -289,7 +224,7 @@ export class GeminiAdapter implements SiteAdapter {
     })
     cleanups.push(() => mainObserver.disconnect())
 
-    // Watch paginator clicks for multi-page response switching
+    // 监听分页器点击，处理多页响应切换
     const handleClick = (e: Event) => {
       const target = e.target as Element
       const paginatorBtn = target.closest("mat-paginator button")
@@ -301,9 +236,9 @@ export class GeminiAdapter implements SiteAdapter {
       const messageContent = modelResponse.querySelector("message-content")
       if (!messageContent) return
 
-      // Wait for Angular to finish updating the DOM after paginator click,
-      // then remove old overlay and re-translate.
-      // Use MutationObserver + debounce to detect when DOM is stable.
+      // 等待 Angular 在分页器点击后完成 DOM 更新，
+      // 然后移除旧 overlay 并重新翻译。
+      // 使用 MutationObserver + 防抖检测 DOM 稳定。
       const markdownEl = messageContent.querySelector(".markdown.markdown-main-panel") ?? messageContent
       let debounceTimer: ReturnType<typeof setTimeout> | null = null
       const waitObserver = new MutationObserver(() => {
@@ -312,17 +247,17 @@ export class GeminiAdapter implements SiteAdapter {
           waitObserver.disconnect()
           debounceTimer = null
 
-          // Remove old overlay
+          // 移除旧 overlay
           const overlay = modelResponse.querySelector(".lf-translation-overlay")
           if (overlay) overlay.remove()
 
-          // Clear translation mark
+          // 清除翻译标记
           messageContent.removeAttribute(TRANSLATED_ATTR)
 
-          // Re-translate assistant
+          // 重新翻译 assistant
           callback(messageContent, "assistant")
 
-          // Re-process user messages that were re-rendered in-place
+          // 重新处理被原地重渲染的 user 消息
           reprocessUserMessages()
         }, 400)
       })
@@ -333,19 +268,19 @@ export class GeminiAdapter implements SiteAdapter {
         characterData: true,
       })
 
-      // Safety timeout: force re-translate after 3s even if DOM didn't settle
+      // 安全超时：即使 DOM 未稳定，3 秒后强制重新翻译
       setTimeout(() => {
         waitObserver.disconnect()
         if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null }
 
-        // Only proceed if not already re-translated
+        // 仅在尚未重新翻译时执行
         if (!messageContent.hasAttribute(TRANSLATED_ATTR)) {
           const overlay = modelResponse.querySelector(".lf-translation-overlay")
           if (overlay) overlay.remove()
           messageContent.removeAttribute(TRANSLATED_ATTR)
           callback(messageContent, "assistant")
 
-          // Re-process user messages that were re-rendered in-place
+          // 重新处理被原地重渲染的 user 消息
           reprocessUserMessages()
         }
       }, 3000)
@@ -367,10 +302,10 @@ export class GeminiAdapter implements SiteAdapter {
   }
 
   /**
-   * Insert translation overlay above the action buttons.
+   * 在操作按钮上方插入翻译 overlay。
    *
-   * - assistant: insert BEFORE .response-container-footer (copy/regenerate buttons)
-   * - user: insert BEFORE .luminous-actions-container (copy/edit buttons)
+   * - assistant：插入到 .response-container-footer（复制/重新生成按钮）之前
+   * - user：插入到 .luminous-actions-container（复制/编辑按钮）之前
    */
   insertOverlay(element: Element, overlay: HTMLElement, role: "user" | "assistant"): void {
     if (role === "assistant") {
@@ -408,7 +343,7 @@ export class GeminiAdapter implements SiteAdapter {
   }
 
   createCompletionDetector(): CompletionDetector {
-    return new GeminiCompletionDetector(new DebounceCompletionDetector())
+    return new GeminiCompletionDetector()
   }
 
   getSendButton(): Element | null {

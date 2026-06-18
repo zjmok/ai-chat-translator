@@ -1,58 +1,12 @@
 import type { SiteAdapter, CompletionDetector } from "./types"
-import { DebounceCompletionDetector } from "./types"
+import { BaseCompletionDetector } from "./types"
 import { TRANSLATED_ATTR, MESSAGE_ID_ATTR } from "./constants"
+import { readContentEditableText } from "./input-utils"
 
-class ChatGPTCompletionDetector implements CompletionDetector {
-  private debounceDetector: DebounceCompletionDetector
-
-  constructor(debounceDetector: DebounceCompletionDetector) {
-    this.debounceDetector = debounceDetector
-  }
-
-  waitForCompletion(element: Element, getContent: () => string): Promise<void> {
-    return new Promise((resolve) => {
-      let debounceTimer: ReturnType<typeof setTimeout> | null = null
-      let startTime = 0
-      let lastContent = ""
-
-      const clear = () => {
-        if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null }
-      }
-
-      const schedule = () => {
-        clear()
-        debounceTimer = setTimeout(() => {
-          console.log("[LF] chatgpt-wait: content-stable")
-          resolve()
-        }, 800)
-      }
-
-      const poll = () => {
-        const now = Date.now()
-        if (!startTime) startTime = now
-
-        if (now - startTime > 45000) { clear(); resolve(); return }
-        if (!element.isConnected) { clear(); resolve(); return }
-
-        const content = getContent()
-
-        if (content !== lastContent) {
-          lastContent = content
-          if (!content.trim()) { requestAnimationFrame(poll); return }
-          const stopButton = document.querySelector('[data-testid="stop-button"]')
-          if (stopButton) {
-            requestAnimationFrame(poll)
-            return
-          }
-
-          schedule()
-        }
-
-        requestAnimationFrame(poll)
-      }
-
-      poll()
-    })
+class ChatGPTCompletionDetector extends BaseCompletionDetector {
+  protected isStreaming(_element: Element): boolean {
+    // ChatGPT 生成时显示停止按钮
+    return !!document.querySelector('[data-testid="stop-button"]')
   }
 }
 
@@ -65,8 +19,7 @@ export class ChatGPTAdapter implements SiteAdapter {
   }
 
   getInputElement(): HTMLElement | null {
-    // ChatGPT uses textarea with id="prompt-textarea" (newer versions)
-    // or contenteditable div (older versions)
+    // ChatGPT 新版用 textarea#prompt-textarea，旧版用 contenteditable div
     const textarea = document.querySelector("#prompt-textarea")
     if (textarea) return textarea as HTMLElement
     return document.querySelector('[contenteditable="true"][data-placeholder]')
@@ -78,20 +31,7 @@ export class ChatGPTAdapter implements SiteAdapter {
     if (input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement) {
       return (input.value ?? "")
     }
-    // For contenteditable divs: walk DOM children directly.
-    // Each <div>/<p> child = one line, joined by \n.
-    // This preserves the user's exact input without innerText's extra blank lines
-    // or textContent's missing newlines.
-    const lines: string[] = []
-    for (const child of input.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        const text = child.textContent || ""
-        if (text) lines.push(text)
-      } else if (child.nodeType === Node.ELEMENT_NODE) {
-        lines.push((child as HTMLElement).textContent || "")
-      }
-    }
-    return lines.join("\n")
+    return readContentEditableText(input)
   }
 
   setInputText(text: string): void {
@@ -99,6 +39,7 @@ export class ChatGPTAdapter implements SiteAdapter {
     if (!input) return
 
     if (input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement) {
+      // 使用原生 setter 触发 React 的 onChange
       const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
         window.HTMLTextAreaElement.prototype, "value"
       )?.set ?? Object.getOwnPropertyDescriptor(
@@ -108,12 +49,11 @@ export class ChatGPTAdapter implements SiteAdapter {
       input.dispatchEvent(new Event("input", { bubbles: true }))
       input.dispatchEvent(new Event("change", { bubbles: true }))
     } else if (input.isContentEditable) {
-      // Focus and use execCommand - ProseMirror recognizes execCommand operations
+      // ProseMirror 识别 execCommand 操作
       input.focus()
       document.execCommand("selectAll", false)
       document.execCommand("insertText", false, text)
     }
-
   }
 
   sendMessage(): void {
@@ -122,20 +62,19 @@ export class ChatGPTAdapter implements SiteAdapter {
     if (sendButton instanceof HTMLButtonElement && !sendButton.disabled) {
       sendButton.click()
     } else if (sendButton) {
-      // Button might be disabled because ProseMirror state not updated
-      // Try dispatching click event directly
+      // 按钮可能因 ProseMirror 状态未更新而禁用，直接派发 click 事件
       console.log("[LF] chatgpt-send: button-disabled dispatching-click")
       sendButton.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
     }
   }
 
   getResponseElements(): Element[] {
-    // ChatGPT response messages are in [data-message-author-role="assistant"]
+    // ChatGPT 回复消息位于 [data-message-author-role="assistant"]
     return Array.from(document.querySelectorAll('[data-message-author-role="assistant"]'))
   }
 
   getResponseText(element: Element): string {
-    // Get the markdown content from the response
+    // 从回复中获取 markdown 内容
     const content = element.querySelector(".markdown") ?? element
     return content.textContent ?? ""
   }
@@ -149,11 +88,11 @@ export class ChatGPTAdapter implements SiteAdapter {
   }
 
   getMessageId(element: Element): string {
-    // Use existing id or generate from content hash
+    // 优先用已有 id，否则从内容生成
     const existingId = element.getAttribute(MESSAGE_ID_ATTR)
     if (existingId) return existingId
 
-    // Try to get ChatGPT's internal message id
+    // 尝试获取 ChatGPT 内部消息 id
     const messageId = element.getAttribute("data-message-id") ??
       element.closest("[data-message-id]")?.getAttribute("data-message-id")
 
@@ -162,7 +101,7 @@ export class ChatGPTAdapter implements SiteAdapter {
       return messageId
     }
 
-    // Fallback: hash of content
+    // 兜底：内容哈希
     const content = this.getResponseText(element)
     const id = `msg-${content.length}-${content.substring(0, 50).replace(/\s/g, "_")}`
     element.setAttribute(MESSAGE_ID_ATTR, id)
@@ -174,7 +113,7 @@ export class ChatGPTAdapter implements SiteAdapter {
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
           if (node instanceof Element) {
-            // Check if this is a new assistant message
+            // 检查是否为新 assistant 消息
             const assistantMsg = node.matches?.('[data-message-author-role="assistant"]')
               ? node
               : node.querySelector?.('[data-message-author-role="assistant"]')
@@ -186,7 +125,7 @@ export class ChatGPTAdapter implements SiteAdapter {
               }
             }
 
-            // Check if this is a new user message
+            // 检查是否为新 user 消息
             const userMsg = node.matches?.('[data-message-author-role="user"]')
               ? node
               : node.querySelector?.('[data-message-author-role="user"]')
@@ -200,7 +139,7 @@ export class ChatGPTAdapter implements SiteAdapter {
       }
     })
 
-    // Try to observe only the conversation container, fallback to body
+    // 优先观察会话容器，兜底 body
     const conversationContainer = document.querySelector('[class*="react-scroll-to-bottom"]') ??
       document.querySelector('main') ??
       document.body
@@ -223,7 +162,7 @@ export class ChatGPTAdapter implements SiteAdapter {
   }
 
   createCompletionDetector(): CompletionDetector {
-    return new ChatGPTCompletionDetector(new DebounceCompletionDetector())
+    return new ChatGPTCompletionDetector()
   }
 
   getSendButton(): Element | null {
@@ -234,32 +173,32 @@ export class ChatGPTAdapter implements SiteAdapter {
   getResponseHTML(element: Element): string {
     const content = (element.querySelector(".markdown") ?? element).cloneNode(true) as HTMLElement
 
-    // ChatGPT uses CodeMirror for code blocks. The DOM structure is:
-    //   <pre> (outer wrapper with header bar)
-    //     └─ <div class="cm-editor"> �?<div class="cm-scroller"> �?<pre class="cm-content"> �?<code>
+    // ChatGPT 用 CodeMirror 渲染代码块，DOM 结构：
+    //   <pre> (外层包装，含 header bar)
+    //     └─ <div class="cm-editor"> > <div class="cm-scroller"> > <pre class="cm-content"> > <code>
     //          <span>token</span><br><span>next line</span><br>...
-    // <br> tags don't produce \n in textContent, so Turndown collapses code to single line.
-    // Fix: replace CodeMirror blocks with clean <pre><code class="language-xxx"> blocks.
+    // <br> 标签在 textContent 中不产生 \n，导致 Turndown 将代码折叠为单行。
+    // 修复：将 CodeMirror 块替换为干净的 <pre><code class="language-xxx"> 块。
     const outerPres = content.querySelectorAll("pre[data-start]")
     outerPres.forEach(outerPre => {
       const cmContent = outerPre.querySelector("pre.cm-content")
       const codeEl = cmContent?.querySelector("code")
       if (!codeEl) return
 
-      // Extract language from the header bar
+      // 从 header bar 提取语言
       const langEl = outerPre.querySelector("[class*='font-medium']") ??
         outerPre.querySelector(".items-center .text-sm")
       const lang = langEl?.textContent?.trim() || ""
 
-      // Get code text: <br> �?\n, then textContent
+      // 提取代码文本：<br> -> \n，再取 textContent
       const codeHtml = codeEl.innerHTML
       const codeText = codeHtml
         .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<\/?[^>]+(>|$)/g, "") // strip remaining tags
+        .replace(/<\/?[^>]+(>|$)/g, "") // 剥离剩余标签
         .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
         .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
 
-      // Create clean <pre><code> block
+      // 创建干净的 <pre><code> 块
       const cleanPre = document.createElement("pre")
       const cleanCode = document.createElement("code")
       if (lang) cleanCode.className = `language-${lang.toLowerCase()}`

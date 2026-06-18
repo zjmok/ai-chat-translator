@@ -1,9 +1,15 @@
 import { htmlToMarkdown } from "../utils/markdown"
 
+/** Markdown 提取器接口 */
 export interface MarkdownExtractor {
   extract(element: Element): Promise<string | null>
 }
 
+/**
+ * 提取器降级链。
+ * 按顺序尝试每个提取器，首个返回非空结果即采用；
+ * 全部失败则用 getText 兜底返回纯文本。
+ */
 export class ExtractorChain {
   private extractors: MarkdownExtractor[]
   private getText: (element: Element) => string
@@ -32,6 +38,7 @@ export class ExtractorChain {
   }
 }
 
+/** HTML→Markdown 提取器：调用 adapter.getResponseHTML() 后用 Turndown 转换 */
 export class HtmlMarkdownExtractor implements MarkdownExtractor {
   private getHTML: (element: Element) => string
 
@@ -52,6 +59,7 @@ export class HtmlMarkdownExtractor implements MarkdownExtractor {
   }
 }
 
+/** 纯文本提取器：调用 adapter.getResponseText() 兜底 */
 export class PlainTextExtractor implements MarkdownExtractor {
   private getText: (element: Element) => string
 

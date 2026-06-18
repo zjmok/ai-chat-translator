@@ -1,29 +1,27 @@
 import { marked } from "marked"
 
 /**
- * Markdown AST-based translation using marked's lexer.
+ * 基于 Markdown AST 的翻译（使用 marked 的 lexer）。
  *
- * Flow:
- *   Markdown �?marked lexer �?tokens �?translate text tokens �?reconstruct Markdown
+ * 流程：
+ *   Markdown -> marked lexer -> tokens -> 翻译文本 token -> 重构 Markdown
  *
- * Structure (headings, lists, code blocks, links, etc.) is fully preserved.
- * Only text content is sent to the translator.
+ * 结构（标题、列表、代码块、链接等）完整保留，仅文本内容送翻译。
  *
- * Uses marked (already a project dependency) instead of unified/remark
- * to avoid Plasmo/Parcel incompatibility with vfile's package.json imports field.
+ * 使用 marked（已是项目依赖）而非 unified/remark，
+ * 避免 Plasmo/Parcel 与 vfile 的 package.json imports 字段不兼容。
  */
 
 interface TextSegment {
-  /** The text to translate */
+  /** 待翻译文本 */
   text: string
-  /** Callback to replace the text after translation */
+  /** 翻译完成后回写的回调 */
   replace: (translated: string) => void
 }
 
 /**
- * Extract translatable text segments from Markdown tokens.
- * Recursively walks the token tree, collecting text content
- * while skipping code blocks, inline code, and math.
+ * 从 Markdown tokens 中提取可翻译文本段。
+ * 递归遍历 token 树，收集文本内容，跳过代码块、行内代码和数学公式。
  */
 function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
   const segments: TextSegment[] = []
@@ -32,7 +30,7 @@ function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
     switch (token.type) {
       case "code":
       case "codespan":
-        // Skip code blocks and inline code entirely
+        // 代码块和行内代码完全跳过
         break
 
       case "heading":
@@ -56,7 +54,7 @@ function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
 
       case "link":
       case "image":
-        // Translate link/image title/alt text, but NOT the URL
+        // 翻译链接/图片的 title/alt 文本，但不翻译 URL
         if ("tokens" in token && token.tokens) {
           segments.push(...extractFromTokens(token.tokens))
         }
@@ -111,11 +109,11 @@ function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
         break
 
       case "html":
-        // Skip raw HTML blocks
+        // 跳过原始 HTML 块
         break
 
       default:
-        // For space, hr, etc. �?skip
+        // space、hr 等跳过
         break
     }
   }
@@ -124,10 +122,10 @@ function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
 }
 
 /**
- * Reconstruct Markdown from modified tokens.
- * Each block-level element produces one string (possibly multiline).
- * @param compact - If true, join blocks with single newline instead of blank line.
- *                   Used when original markdown has no blank-line separation.
+ * 从修改后的 tokens 重构 Markdown。
+ * 每个块级元素产出一个字符串（可能多行）。
+ * @param compact - true 时用单换行连接块（而非空行），
+ *                   用于原文无空行分隔的场景。
  */
 function tokensToMarkdown(tokens: marked.Token[], compact = false): string {
   const blocks: string[] = []
@@ -185,7 +183,7 @@ function tokensToMarkdown(tokens: marked.Token[], compact = false): string {
         blocks.push("---")
         break
       case "space":
-        // Skip �?block separation is handled by join
+        // 跳过：块分隔由 join 处理
         break
       case "html":
         blocks.push((token as marked.Tokens.HTML).text)
@@ -202,8 +200,8 @@ function tokensToMarkdown(tokens: marked.Token[], compact = false): string {
 }
 
 /**
- * Render a list item's tokens, handling nested lists.
- * Nested lists are rendered on new lines with proper indentation.
+ * 渲染列表项的 tokens，处理嵌套列表。
+ * 嵌套列表在新行渲染并带正确缩进。
  */
 function renderListItemContent(tokens: marked.Token[], prefix: string): string {
   const inlineParts: string[] = []
@@ -252,6 +250,7 @@ function renderListItemContent(tokens: marked.Token[], prefix: string): string {
   return prefix + inlineText
 }
 
+/** 渲染行内 tokens 为字符串（保留 strong/em/link 等标记） */
 function renderInlineTokens(tokens: marked.Token[] | undefined): string {
   if (!tokens) return ""
   const parts: string[] = []
@@ -305,12 +304,10 @@ function renderInlineTokens(tokens: marked.Token[] | undefined): string {
 }
 
 /**
- * Translate a Markdown string using a translate function.
- * The translateFn receives an array of text strings and must return
- * an array of translated strings in the same order.
+ * 翻译 Markdown 字符串。
+ * translateFn 接收文本数组，必须返回同序的译文数组。
  *
- * Only text content is translated; code blocks, inline code, URLs,
- * and other structural elements are preserved.
+ * 仅翻译文本内容；代码块、行内代码、URL 等结构元素保留。
  */
 export async function translateMarkdown(
   markdown: string,
@@ -331,11 +328,10 @@ export async function translateMarkdown(
 
   const translations = await translateFn(texts)
 
-  // Detect compact mode: if the original markdown has no blank-line-separated paragraphs,
-  // use compact join (single newline) to preserve original line spacing.
+  // 检测紧凑模式：原文无空行分隔段落时用单换行连接，保留原始行距
   const compact = !markdown.includes("\n\n")
 
-  // Apply translations back to tokens
+  // 将译文回写到 tokens
   for (let i = 0; i < segments.length; i++) {
     if (i < translations.length) {
       segments[i].replace(translations[i].trim())
@@ -349,13 +345,13 @@ export async function translateMarkdown(
 }
 
 /**
- * Translate Markdown using in-place string replacement.
- * Unlike translateMarkdown (which reconstructs from tokens via tokensToMarkdown),
- * this replaces text segments directly in the original string,
- * preserving all original formatting (line breaks, spacing, etc.) exactly.
+ * 原地字符串替换式 Markdown 翻译。
+ * 与 translateMarkdown（通过 tokensToMarkdown 重构）不同，
+ * 此函数直接在原字符串中替换文本段，
+ * 完整保留所有原始格式（换行、空格等）。
  *
- * Use this for input translation where the result is plain text.
- * Use translateMarkdown for output translation where the result is rendered as HTML.
+ * 输入翻译（结果为纯文本）用此函数；
+ * 输出翻译（结果渲染为 HTML）用 translateMarkdown。
  */
 export async function translateMarkdownInPlace(
   markdown: string,
@@ -374,9 +370,8 @@ export async function translateMarkdownInPlace(
   const texts = segments.map(s => s.text)
   const translations = await translateFn(texts)
 
-  // In-place replacement: replace each original text with its translation
-  // directly in the original markdown string.
-  // Process in reverse order so earlier replacements don't shift positions.
+  // 原地替换：在原 markdown 字符串中直接替换每个原文为译文。
+  // 逆序处理，避免前面的替换影响后面的位置。
   let result = markdown
   for (let i = segments.length - 1; i >= 0; i--) {
     if (i < translations.length) {
@@ -394,8 +389,8 @@ export async function translateMarkdownInPlace(
 }
 
 /**
- * Extract all translatable texts from a Markdown string.
- * Useful for preview or debugging.
+ * 从 Markdown 字符串提取所有可翻译文本。
+ * 用于预览或调试。
  */
 export function extractTranslatableTexts(markdown: string): string[] {
   const tokens = marked.lexer(markdown)
