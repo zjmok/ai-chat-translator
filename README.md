@@ -1,95 +1,116 @@
+
+<a id="chinese"></a>
+
+中文 | [English](#english)
+
 # AI Chat Translator
 
-AI 对话实时翻译助手 — 在 ChatGPT、Gemini、Claude 等 AI 对话网站中，用户全程使用母语。
+AI Chat Translator 是一款浏览器扩展，用于在 ChatGPT、Gemini、Claude 等 AI 平台中实现无缝的多语言对话体验。
 
-## 工作原理
+与传统翻译工具不同，AI Chat Translator 将**用户显示语言**与**模型工作语言**解耦。你可以使用自己熟悉的语言与 AI 交流，同时将提示词自动转换为另一种语言，让模型从不同语言和文化视角进行思考、检索和回答。
 
-```
-用户输入中文 → 自动翻译英文 → 发送给 AI
-AI 返回英文 → 自动翻译中文 → 用户阅读中文
-```
+## 为什么需要它？
 
-## 功能
+现代 AI 模型已经具备多语言能力，但提示词所使用的语言仍然会影响：
 
-- **输入翻译**：自动翻译用户输入后发送给 AI
-- **输出翻译**：AI 回复自动翻译为用户语言显示
-- **半自动模式**：翻译前弹出确认框，可编辑译文或直接发送原文
-- **流式检测**：智能检测 AI 流式输出完成，避免重复翻译
-- **内容保护**：代码块、数学公式、Markdown 格式不被翻译（Markdown AST 解析）
-- **翻译缓存**：IndexedDB 缓存，相同内容不重复请求
-- **多引擎容错**：首选引擎失败自动降级到备用引擎
-- **长文本分片**：超长内容自动切分翻译后合并
-- **语言变体跳过**：检测到源语言与目标语言同族时自动跳过（可配置）
-- **Translation Playground**：浮窗式翻译测试面板，任意页面可用
+- 可获取的知识来源
+- 文化背景与观点
+- 搜索与检索结果
+- 专业术语与技术资料
+- 推理方式与表达风格
 
-## 支持网站
+AI Chat Translator 帮助你突破单一语言生态带来的信息边界。
 
-| 网站 | 状态 |
-|------|------|
-| ChatGPT | ✅ 已支持 |
-| Gemini | ✅ 已支持 |
-| Claude | ✅ 已支持 |
-| AI Studio | 🔜 Phase 2 |
-| Copilot / DeepSeek | 🔜 Phase 2 |
+## 功能特性
 
-## 翻译引擎
+- 自动输入翻译
+- 自动输出翻译
+- 自动 / 半自动 / 关闭模式
+- 流式回复完成检测
+- Markdown 格式保留
+- 双语显示支持
+- 支持 ChatGPT、Gemini、Claude 等平台
 
-| 引擎 | 状态 | 说明 |
-|------|------|------|
-| Edge Translator | ✅ 已支持 | 微软 Edge 翻译 API |
-| Google 翻译 | ✅ 已支持 | Google 翻译非官方 API |
-| OpenAI API | ✅ 已支持 | OpenAI 兼容 API (OpenAI/Gemini/Ollama 等) |
-| 自定义 HTTP | ✅ 已支持 | 通用 HTTP 翻译 API，可配置任意翻译服务 |
-| Native Translator API | 🔜 Phase 3 | 浏览器本地翻译 |
+## 示例
 
-## 支持语言
-
-`zh` | `zh-hant` | `yue` | `en` | `ja` | `ko` | `de` | `fr` | `es` | `ru` | `pt`
-
-## 开发
-
-```powershell
-npm install
-npm run dev      # 开发模式（热更新）
-npm run build    # 生产构建
-npm run package  # 打包 zip
+```text
+用户（中文）
+    ↓
+自动翻译为英文
+    ↓
+ChatGPT 使用英文进行推理
+    ↓
+输出英文结果
+    ↓
+自动翻译为中文
+    ↓
+展示给用户
 ```
 
-构建产物在 `build/chrome-mv3-prod/`，在 Chrome 扩展管理页加载该目录即可。
+**用你的语言交流，用另一种语言思考。**
 
-## 项目结构
-
-```
-src/
-├── content.ts          # Content script 主入口
-├── popup.tsx           # 设置页
-├── providers/          # 翻译引擎（插件化）
-│   ├── types.ts        # Translator 接口 + Language 类型
-│   ├── google.ts       # Google 翻译 Provider
-│   ├── edge.ts         # Edge 翻译 Provider
-│   ├── openai-api.ts   # OpenAI API Provider
-│   ├── universal-http.ts # 自定义 HTTP Provider
-│   └── manager.ts      # 多 Provider 容错管理
-├── adapters/           # 网站适配器
-│   ├── types.ts        # SiteAdapter 接口
-│   ├── chatgpt.ts      # ChatGPT 适配器
-│   ├── gemini.ts       # Gemini 适配器
-│   └── claude.ts       # Claude 适配器
-├── playground/         # Translation Playground
-├── translation/        # TranslationManager (逐段翻译)
-├── storage/            # 缓存 + 设置
-└── utils/              # Markdown AST、提取器、UI、导航检测等
-```
-
-## 架构原则
-
-- **Provider 插件化**：统一 `Translator` 接口，业务代码不直接依赖引擎
-- **网站适配器**：统一 `SiteAdapter` 接口，选择器不写死在业务逻辑中
-- **DOM 不可破坏**：插入翻译层，不覆盖原消息
-- **增量翻译**：仅处理新增消息，不扫描整个会话
-- **逐段翻译**：每段独立缓存+翻译，禁止拼接/拆分
-- **Markdown AST**：走 AST 解析翻译，禁止正则保护/恢复方案
+AI Chat Translator 能帮助 AI 跨语言获取知识、检索资料和整合多元视角，让回答突破单一语言生态的限制。
 
 ## License
 
-ISC
+[AGPL 3.0](LICENSE)
+
+---
+---
+---
+
+<a id="english"></a>
+
+English | [中文](#chinese)
+
+# AI Chat Translator
+
+AI Chat Translator is a browser extension that enables seamless multilingual conversations with AI platforms such as ChatGPT, Gemini, Claude, and more.
+
+Unlike traditional translation tools, AI Chat Translator is designed to separate **your display language** from the **model's working language**. You can communicate with AI in your native language while automatically routing prompts through another language, allowing the model to reason, search, and respond from different linguistic and cultural perspectives.
+
+## Why?
+
+Modern AI models are multilingual, but the language used for prompts can still influence:
+
+- Available knowledge sources
+- Cultural context and perspectives
+- Search and retrieval results
+- Terminology and technical references
+- Reasoning style and expression
+
+AI Chat Translator helps you explore information beyond a single language ecosystem.
+
+## Features
+
+- Automatic input translation
+- Automatic output translation
+- Auto / Semi-Auto / Off modes
+- Streaming response detection
+- Markdown-aware translation
+- Bilingual display support
+- ChatGPT, Gemini, Claude and more
+
+## Example
+
+```text
+You (English)
+    ↓
+Translate to Chinese
+    ↓
+ChatGPT reasons in Chinese
+    ↓
+Response in Chinese
+    ↓
+Translate back to English
+    ↓
+Display to You
+```
+
+**Talk in your language. Think through another.**
+
+AI Chat Translator helps AI acquire knowledge across languages, retrieve information, and integrate multiple perspectives, allowing answers to break through the limitations of a single language ecosystem.
+
+## License
+
+[AGPL 3.0](LICENSE)
