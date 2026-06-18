@@ -1,4 +1,4 @@
-import { marked } from "marked"
+import { marked, type Token, type Tokens, type TokensList } from "marked"
 
 /**
  * 基于 Markdown AST 的翻译（使用 marked 的 lexer）。
@@ -23,7 +23,7 @@ interface TextSegment {
  * 从 Markdown tokens 中提取可翻译文本段。
  * 递归遍历 token 树，收集文本内容，跳过代码块、行内代码和数学公式。
  */
-function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
+function extractFromTokens(tokens: Token[]): TextSegment[] {
   const segments: TextSegment[] = []
 
   for (const token of tokens) {
@@ -61,7 +61,7 @@ function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
         break
 
       case "list": {
-        const listToken = token as marked.Tokens.List
+        const listToken = token as Tokens.List
         for (const item of listToken.items) {
           segments.push(...extractFromTokens(item.tokens))
         }
@@ -69,19 +69,19 @@ function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
       }
 
       case "list_item": {
-        const liToken = token as marked.Tokens.ListItem
+        const liToken = token as Tokens.ListItem
         segments.push(...extractFromTokens(liToken.tokens))
         break
       }
 
       case "blockquote": {
-        const bqToken = token as marked.Tokens.Blockquote
+        const bqToken = token as Tokens.Blockquote
         segments.push(...extractFromTokens(bqToken.tokens))
         break
       }
 
       case "table": {
-        const tableToken = token as marked.Tokens.Table
+        const tableToken = token as Tokens.Table
         for (const cell of tableToken.header) {
           segments.push(...extractFromTokens(cell.tokens))
         }
@@ -127,33 +127,33 @@ function extractFromTokens(tokens: marked.Token[]): TextSegment[] {
  * @param compact - true 时用单换行连接块（而非空行），
  *                   用于原文无空行分隔的场景。
  */
-function tokensToMarkdown(tokens: marked.Token[], compact = false): string {
+function tokensToMarkdown(tokens: Token[], compact = false): string {
   const blocks: string[] = []
 
   for (const token of tokens) {
     switch (token.type) {
       case "heading": {
-        const h = token as marked.Tokens.Heading
+        const h = token as Tokens.Heading
         const prefix = "#".repeat(h.depth) + " "
         blocks.push(prefix + renderInlineTokens(h.tokens))
         break
       }
       case "paragraph": {
-        const p = token as marked.Tokens.Paragraph
+        const p = token as Tokens.Paragraph
         blocks.push(renderInlineTokens(p.tokens))
         break
       }
       case "code": {
-        const c = token as marked.Tokens.Code
+        const c = token as Tokens.Code
         blocks.push("```" + (c.lang ?? "") + "\n" + c.text + "\n```")
         break
       }
       case "list": {
-        const list = token as marked.Tokens.List
+        const list = token as Tokens.List
         const lines: string[] = []
         for (let i = 0; i < list.items.length; i++) {
           const item = list.items[i]
-          const prefix = list.ordered ? `${list.start + i}. ` : "- "
+          const prefix = list.ordered ? `${Number(list.start) + i}. ` : "- "
           const content = renderListItemContent(item.tokens, prefix)
           lines.push(content)
         }
@@ -161,13 +161,13 @@ function tokensToMarkdown(tokens: marked.Token[], compact = false): string {
         break
       }
       case "blockquote": {
-        const bq = token as marked.Tokens.Blockquote
+        const bq = token as Tokens.Blockquote
         const inner = tokensToMarkdown(bq.tokens)
         blocks.push(inner.split("\n").map((l: string) => "> " + l).join("\n"))
         break
       }
       case "table": {
-        const t = token as marked.Tokens.Table
+        const t = token as Tokens.Table
         const lines: string[] = []
         const headerCells = t.header.map((c) => renderInlineTokens(c.tokens))
         lines.push("| " + headerCells.join(" | ") + " |")
@@ -186,7 +186,7 @@ function tokensToMarkdown(tokens: marked.Token[], compact = false): string {
         // 跳过：块分隔由 join 处理
         break
       case "html":
-        blocks.push((token as marked.Tokens.HTML).text)
+        blocks.push((token as Tokens.HTML).text)
         break
       default:
         if ("text" in token) {
@@ -203,14 +203,14 @@ function tokensToMarkdown(tokens: marked.Token[], compact = false): string {
  * 渲染列表项的 tokens，处理嵌套列表。
  * 嵌套列表在新行渲染并带正确缩进。
  */
-function renderListItemContent(tokens: marked.Token[], prefix: string): string {
+function renderListItemContent(tokens: Token[], prefix: string): string {
   const inlineParts: string[] = []
   const nestedBlocks: string[] = []
 
   for (const token of tokens) {
     switch (token.type) {
       case "text": {
-        const t = token as marked.Tokens.Text
+        const t = token as Tokens.Text
         if ("tokens" in t && t.tokens) {
           inlineParts.push(renderInlineTokens(t.tokens))
         } else {
@@ -219,11 +219,11 @@ function renderListItemContent(tokens: marked.Token[], prefix: string): string {
         break
       }
       case "list": {
-        const list = token as marked.Tokens.List
+        const list = token as Tokens.List
         const lines: string[] = []
         for (let i = 0; i < list.items.length; i++) {
           const item = list.items[i]
-          const itemPrefix = list.ordered ? `${list.start + i}. ` : "- "
+          const itemPrefix = list.ordered ? `${Number(list.start) + i}. ` : "- "
           const content = renderListItemContent(item.tokens, "  " + itemPrefix)
           lines.push(content)
         }
@@ -231,7 +231,7 @@ function renderListItemContent(tokens: marked.Token[], prefix: string): string {
         break
       }
       case "paragraph": {
-        const p = token as marked.Tokens.Paragraph
+        const p = token as Tokens.Paragraph
         inlineParts.push(renderInlineTokens(p.tokens))
         break
       }
@@ -251,13 +251,13 @@ function renderListItemContent(tokens: marked.Token[], prefix: string): string {
 }
 
 /** 渲染行内 tokens 为字符串（保留 strong/em/link 等标记） */
-function renderInlineTokens(tokens: marked.Token[] | undefined): string {
+function renderInlineTokens(tokens: Token[] | undefined): string {
   if (!tokens) return ""
   const parts: string[] = []
   for (const token of tokens) {
     switch (token.type) {
       case "text": {
-        const t = token as marked.Tokens.Text
+        const t = token as Tokens.Text
         if ("tokens" in t && t.tokens) {
           parts.push(renderInlineTokens(t.tokens))
         } else {
@@ -266,32 +266,32 @@ function renderInlineTokens(tokens: marked.Token[] | undefined): string {
         break
       }
       case "codespan":
-        parts.push("`" + (token as marked.Tokens.Codespan).text + "`")
+        parts.push("`" + (token as Tokens.Codespan).text + "`")
         break
       case "strong":
-        parts.push("**" + renderInlineTokens((token as marked.Tokens.Strong).tokens) + "**")
+        parts.push("**" + renderInlineTokens((token as Tokens.Strong).tokens) + "**")
         break
       case "em":
-        parts.push("*" + renderInlineTokens((token as marked.Tokens.Em).tokens) + "*")
+        parts.push("*" + renderInlineTokens((token as Tokens.Em).tokens) + "*")
         break
       case "del":
         parts.push("~~" + renderInlineTokens((token as any).tokens) + "~~")
         break
       case "link": {
-        const l = token as marked.Tokens.Link
+        const l = token as Tokens.Link
         parts.push(`[${renderInlineTokens(l.tokens)}](${l.href})`)
         break
       }
       case "image": {
-        const img = token as marked.Tokens.Image
+        const img = token as Tokens.Image
         parts.push(`![${img.text}](${img.href})`)
         break
       }
       case "escape":
-        parts.push((token as marked.Tokens.Escape).text)
+        parts.push((token as Tokens.Escape).text)
         break
       case "html":
-        parts.push((token as marked.Tokens.HTML).text)
+        parts.push((token as Tokens.HTML).text)
         break
       default:
         if ("text" in token) {
